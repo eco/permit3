@@ -249,6 +249,25 @@ const signature = signPermit3(owner, salt, deadline, timestamp, merkleRoot);
 
 ## Development
 
+Protocol baseline: [permit authorization](openspec/specs/permit-authorization/spec.md).
+Changes link accepted product requirements and technical/implementation reviews through the PR template.
+
+CI uses Foundry 1.5.1 and enforces a 92.0% `src/` line-coverage floor, truncated
+to one decimal from `508/552` (92.0289855%) recorded in `.github/coverage-baseline.json`:
+This percentage absorbs exact-hit environment sensitivity observed in LM's hosted/local
+measurement, but also permits small regressions within that band; missing-file checks remain.
+
+```bash
+forge coverage --ir-minimum --report lcov --report-file coverage.lcov
+python3 .github/scripts/check-coverage.py .github/coverage-baseline.json coverage.lcov
+```
+
+Standard coverage compilation fails with stack-too-deep on the measured revision, so
+minimum IR is necessary. Foundry warns that its source mappings can be inaccurate;
+this is a reproducible regression signal, not branch coverage or audit certification.
+Missing measured source records fail closed. Never lower the baseline to hide a regression;
+review scope/compiler changes with their measured evidence. Required-check settings remain separate.
+
 ```bash
 # Install
 forge install

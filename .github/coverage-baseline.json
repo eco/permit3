@@ -1,0 +1,19 @@
+{
+  "sourceSha": "ee41d83f499e3ce05dd4295d7aae4cab01644b93",
+  "foundry": "1.5.1",
+  "command": "forge coverage --ir-minimum --report lcov --report-file coverage.lcov",
+  "scope": "src/ only; tests, script and dependencies excluded by path",
+  "mappingCaveat": "Standard coverage fails stack-too-deep; minimum IR is required and can produce inaccurate source mappings. This floor is a regression signal, not an audit or branch coverage claim.",
+  "linesHit": 508,
+  "linesFound": 552,
+  "files": [
+    "src/MultiTokenPermit.sol",
+    "src/NonceManager.sol",
+    "src/Permit3.sol",
+    "src/PermitBase.sol",
+    "src/lib/EIP712.sol",
+    "src/libs/TypedEncoder.sol",
+    "src/modules/ERC7579ApproverModule.sol",
+    "src/modules/ERC7702TokenApprover.sol"
+  ]
+}

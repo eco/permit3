@@ -22,6 +22,8 @@ jobs:
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
 
       - name: Show Forge version
         run: |
@@ -41,3 +43,9 @@ jobs:
         run: |
           forge test -vvv
         id: test
+
+      - name: Measure source line coverage
+        run: forge coverage --ir-minimum --report lcov --report-file coverage.lcov
+
+      - name: Enforce measured source line floor
+        run: python3 .github/scripts/check-coverage.py .github/coverage-baseline.json coverage.lcov
