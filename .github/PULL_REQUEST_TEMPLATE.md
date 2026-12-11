@@ -22,6 +22,15 @@ treat it as deployed and disclose privately):
 
 <!-- Provide a brief description of the changes in this PR -->
 
+## Product specification and audit impact
+
+- Accepted PRD/product contract and requirement IDs (baseline documentation must say so, not invent IDs):
+- Technical specification, implementation specification and review links:
+- Applicable protocol invariants in `openspec/specs/`:
+- Signature/domain/nonce, allowance, token-standard and cross-chain compatibility impact:
+- Required audit/security review and rationale (respect the private-disclosure policy above):
+- Coverage baseline, measurement scope and regression-check result:
+
 ## Type of Change
 
 - [ ] Bug fix
