@@ -252,8 +252,10 @@ const signature = signPermit3(owner, salt, deadline, timestamp, merkleRoot);
 Protocol baseline: [permit authorization](openspec/specs/permit-authorization/spec.md).
 Changes link accepted product requirements and technical/implementation reviews through the PR template.
 
-CI uses Foundry 1.5.1 and enforces the measured `src/` line-coverage ratio
-`508/552` (92.0289855%) recorded in `.github/coverage-baseline.json`:
+CI uses Foundry 1.5.1 and enforces a 92.0% `src/` line-coverage floor, truncated
+to one decimal from `508/552` (92.0289855%) recorded in `.github/coverage-baseline.json`:
+This percentage absorbs exact-hit environment sensitivity observed in LM's hosted/local
+measurement, but also permits small regressions within that band; missing-file checks remain.
 
 ```bash
 forge coverage --ir-minimum --report lcov --report-file coverage.lcov

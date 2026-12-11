@@ -40,9 +40,10 @@ def main():
     old_hits, old_found = baseline["linesHit"], baseline["linesFound"]
     if not 0 < old_hits <= old_found:
         raise ValueError("invalid measured baseline")
-    print(f"source lines {hits}/{found}; baseline {old_hits}/{old_found}")
-    if hits * old_found < old_hits * found:
-        raise ValueError("source line coverage regressed below the measured floor")
+    floor_tenths = old_hits * 1000 // old_found
+    print(f"source lines {hits}/{found}; floor {floor_tenths / 10:.1f}%")
+    if hits * 1000 < floor_tenths * found:
+        raise ValueError("source line coverage fell below the measured percentage floor")
 
 
 if __name__ == "__main__":
