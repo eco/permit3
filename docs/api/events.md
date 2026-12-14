@@ -26,7 +26,7 @@ event Permit(
 **Use cases:**
 - Track allowance changes
 - Monitor spending permissions
-- Follow allowance changes per owner, token and spender. The event `timestamp` does not identify the Increase that set the current expiration: `Permit` has no mode field, and Decrease and Lock events carry a timestamp too (a Decrease emits its signed timestamp, which nothing stores, and neither does an Unlock; an Unlock that lifts a lock resets the stored timestamp to 0). `allowance()` gives the current expiration and stored timestamp, not the operation that produced them. To attribute the expiration to a specific Increase, decode the transactions' operations and replay them in order
+- Follow allowance changes per owner, token and spender. The event `timestamp` does not identify the Increase that set the current expiration: `Permit` has no mode field, and Decrease and Lock events carry a timestamp too (a Decrease emits its signed timestamp, which nothing stores, and an Unlock's is not stored either; an Unlock that lifts a lock resets the stored timestamp to 0). `allowance()` gives the current expiration and stored timestamp, not the operation that produced them. To attribute the expiration to a specific Increase, decode the transactions' operations and replay them in order
 
 ### Approval
 
