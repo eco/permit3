@@ -114,23 +114,23 @@ const chainPermits = {
         // Set 1000 USDC allowance for DEX1
         {
             modeOrExpiration: expiration,
-            token: USDC_ADDRESS,
+            tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
             account: DEX1_ADDRESS,
             amountDelta: ethers.utils.parseUnits("1000", 6)
         },
         // Set 500 DAI allowance for DEX2
         {
             modeOrExpiration: expiration,
-            token: DAI_ADDRESS,
+            tokenKey: ethers.utils.hexZeroPad(DAI_ADDRESS, 32),
             account: DEX2_ADDRESS,
             amountDelta: ethers.utils.parseUnits("500", 18) // DAI has 18 decimals
         },
         // Set unlimited WETH allowance for DEX3
         {
             modeOrExpiration: expiration,
-            token: WETH_ADDRESS,
+            tokenKey: ethers.utils.hexZeroPad(WETH_ADDRESS, 32),
             account: DEX3_ADDRESS,
-            amountDelta: ethers.constants.MaxUint256 // Unlimited approval
+            amountDelta: ethers.BigNumber.from(2).pow(160).sub(1) // Unlimited approval: type(uint160).max
         }
     ]
 };
@@ -148,7 +148,7 @@ const increasePermit = {
     chainId: 1,
     permits: [{
         modeOrExpiration: expiration,
-        token: USDC_ADDRESS,
+        tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
         account: DEX_ADDRESS,
         amountDelta: ethers.utils.parseUnits("500", 6)
     }]
@@ -163,7 +163,7 @@ const decreasePermit = {
     chainId: 1,
     permits: [{
         modeOrExpiration: 1, // Decrease mode
-        token: USDC_ADDRESS,
+        tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
         account: DEX_ADDRESS,
         amountDelta: ethers.utils.parseUnits("200", 6)
     }]
@@ -173,13 +173,13 @@ const decreasePermit = {
 ### 3. Lock Allowances
 
 ```javascript
-// Lock all USDC allowances (emergency function)
+// Lock DEX's USDC allowance (emergency function)
 const lockPermit = {
     chainId: 1,
     permits: [{
         modeOrExpiration: 2, // Lock mode
-        token: USDC_ADDRESS,
-        account: ethers.constants.AddressZero, // Not used for locking
+        tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
+        account: DEX_ADDRESS, // The account to lock; the zero address reverts with ZeroAccount
         amountDelta: 0 // Not used for locking
     }]
 };
@@ -187,17 +187,23 @@ const lockPermit = {
 
 ### 4. Unlock Allowances
 
+Only the owner's own call can unlock: the owner sends `permit(unlockPermit.permits)` from its own account. The `permit3` object above declares only the signed `permit`, so the call below uses a one-function ABI, as the emergency lockdown does. A signed Unlock submitted by anyone else cannot lift the lock: it reverts with `AllowanceLocked`, or with `InvalidTimestamp` while its signed timestamp is later than `block.timestamp`.
+
 ```javascript
-// Unlock USDC (requires subsequent increase operation to set allowance)
+// Unlock DEX's USDC allowance (requires subsequent increase operation to set allowance)
 const unlockPermit = {
     chainId: 1,
     permits: [{
         modeOrExpiration: 3, // Unlock mode
-        token: USDC_ADDRESS,
-        account: ethers.constants.AddressZero, // Not used for unlocking
+        tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
+        account: DEX_ADDRESS, // The account to unlock
         amountDelta: 0 // Not used for unlocking
     }]
 };
+
+// The owner's own call: permit(AllowanceOrTransfer[]) sent from the owner's account
+const directPermitAbi = ["function permit(tuple(uint48 modeOrExpiration, bytes32 tokenKey, address account, uint160 amountDelta)[] permits) external"];
+await new ethers.Contract(PERMIT3_ADDRESS, directPermitAbi, wallet).permit(unlockPermit.permits);
 ```
 
 ### 5. Direct Transfer
@@ -208,7 +214,7 @@ const transferPermit = {
     chainId: 1,
     permits: [{
         modeOrExpiration: 0, // TransferERC20 mode
-        token: USDC_ADDRESS,
+        tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
         account: RECIPIENT_ADDRESS,
         amountDelta: ethers.utils.parseUnits("50", 6)
     }]
@@ -225,7 +231,7 @@ const ethereumPermits = {
     chainId: 1,
     permits: [{
         modeOrExpiration: expiration,
-        token: ETH_USDC_ADDRESS,
+        tokenKey: ethers.utils.hexZeroPad(ETH_USDC_ADDRESS, 32),
         account: ETH_DEX_ADDRESS,
         amountDelta: ethers.utils.parseUnits("1000", 6)
     }]
@@ -235,7 +241,7 @@ const arbitrumPermits = {
     chainId: 42161,
     permits: [{
         modeOrExpiration: expiration,
-        token: ARB_USDC_ADDRESS,
+        tokenKey: ethers.utils.hexZeroPad(ARB_USDC_ADDRESS, 32),
         account: ARB_DEX_ADDRESS,
         amountDelta: ethers.utils.parseUnits("1000", 6)
     }]
@@ -277,7 +283,8 @@ const ethTx = await ethereumPermit3.permit(
     salt,
     deadline,
     timestamp,
-    ethereumProof,
+    ethereumProof.permits, // ChainPermits for this chain
+    ethereumProof.proof,   // bytes32[] Merkle proof
     signature
 );
 
@@ -293,7 +300,8 @@ const arbTx = await arbitrumPermit3.permit(
     salt,
     deadline,
     timestamp,
-    arbitrumProof,
+    arbitrumProof.permits, // ChainPermits for this chain
+    arbitrumProof.proof,   // bytes32[] Merkle proof
     signature
 );
 ```

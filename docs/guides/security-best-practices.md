@@ -14,7 +14,7 @@ const timeRestrictedPermit = {
     chainId: 1,
     permits: [{
         modeOrExpiration: Math.floor(Date.now() / 1000) + 3600, // 1 hour expiration
-        token: USDC_ADDRESS,
+        tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
         account: DEX_ADDRESS,
         amountDelta: ethers.utils.parseUnits("100", 6) // Exact amount needed
     }]
@@ -25,9 +25,9 @@ const riskyPermit = {
     chainId: 1,
     permits: [{
         modeOrExpiration: Math.floor(Date.now() / 1000) + (365 * 86400), // 1 year
-        token: USDC_ADDRESS,
+        tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
         account: DEX_ADDRESS,
-        amountDelta: ethers.constants.MaxUint256 // Unlimited approval (RISKY)
+        amountDelta: ethers.BigNumber.from(2).pow(160).sub(1) // Unlimited approval: type(uint160).max (RISKY)
     }]
 };
 ```
@@ -116,6 +116,8 @@ async function signEmergencyLock(pairs) { // pairs: [{ token, spender }]
 ```
 
 `signPermit` and `domain` are not defined here. Steps 3 to 5 of the [Signature Creation Guide](./signature-creation.md#signature-creation-process) show how to hash the permits, build the EIP-712 domain and types, and sign them.
+
+A lock on (token, account) stops the account from spending through its allowance and stops TransferERC20 operations to it. It does not stop transfers to other recipients, and it does not cancel signatures: a blocked signed permit runs again after the pair is unlocked, until its deadline, and an Increase signed before the lock comes back after the unlock: it adds its amount, with its own signed expiration unless a newer operation has already set the pair's expiration (a later-dated Increase, or an `approve()`, which stores `block.timestamp`; after `approve(..., 0)` that means no expiration). To cancel a signature you have given, call `invalidateNonces` with its salt, before unlocking. Unlocking while unknown signatures may still be pending is unsafe; if you cannot invalidate their salts, revoke the token's approval to Permit3 instead. Only the owner's own call can unlock a pair; a relayed Permit3 signature cannot, whatever its timestamp. For a smart account, "the owner's own call" includes anything the account has pre-authorised (a queued multisig transaction, a pending UserOperation, a session key): revoke those too. An account that delegates to `ERC7702TokenApprover` or has `ERC7579ApproverModule` installed must remove that delegation or module first: anyone can call it to approve Permit3 again.
 
 ### Nonce Management
 
@@ -304,7 +306,7 @@ function monitorPermitEvents() {
     // Listen for Permit events
     permit3.on("Permit", (owner, token, spender, amount, expiration, timestamp, event) => {
         // Check for suspicious activity
-        if (amount.eq(ethers.constants.MaxUint256)) {
+        if (amount.eq(ethers.BigNumber.from(2).pow(160).sub(1))) {
             sendAlert(`ALERT: Unlimited approval detected for ${owner}`);
         }
         
@@ -356,7 +358,7 @@ function ApprovalConfirmation({ token, spender, amount, expiration, onConfirm, o
     
     useEffect(() => {
         // Check for risky approvals
-        if (amount.eq(ethers.constants.MaxUint256)) {
+        if (amount.eq(ethers.BigNumber.from(2).pow(160).sub(1))) {
             setShowWarning(true);
         }
         
@@ -386,7 +388,7 @@ function ApprovalConfirmation({ token, spender, amount, expiration, onConfirm, o
                     <h4>⚠️ Security Warning</h4>
                     <p>This approval includes potentially risky settings:</p>
                     <ul>
-                        {amount.eq(ethers.constants.MaxUint256) && (
+                        {amount.eq(ethers.BigNumber.from(2).pow(160).sub(1)) && (
                             <li>Unlimited approval amount</li>
                         )}
                         {expiration > Math.floor(Date.now() / 1000) + (30 * 86400) && (
@@ -446,8 +448,9 @@ When integrating Permit3 into your smart contracts:
 pragma solidity ^0.8.0;
 
 import "@permit3/interfaces/IPermit3.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 
-contract SecurePermit3Integration {
+contract SecurePermit3Integration is Ownable {
     IPermit3 public immutable permit3;
     
     // Approved tokens and spenders
@@ -457,7 +460,7 @@ contract SecurePermit3Integration {
     // Maximum amounts
     mapping(address => uint256) public maxTokenAmounts;
     
-    constructor(address _permit3) {
+    constructor(address _permit3) Ownable(msg.sender) {
         permit3 = IPermit3(_permit3);
     }
     
@@ -477,7 +480,7 @@ contract SecurePermit3Integration {
     function executeWithPermit(
         address owner,
         bytes32 salt,
-        uint256 deadline,
+        uint48 deadline,
         uint48 timestamp,
         IPermit3.ChainPermits calldata chainPermits,
         bytes calldata signature
@@ -488,9 +491,10 @@ contract SecurePermit3Integration {
         // 2. Validate permit data
         for (uint i = 0; i < chainPermits.permits.length; i++) {
             IPermit3.AllowanceOrTransfer memory p = chainPermits.permits[i];
+            address token = address(uint160(uint256(p.tokenKey))); // an ERC20's key is its address
             
             // Verify token is approved
-            require(approvedTokens[p.token], "Unapproved token");
+            require(approvedTokens[token], "Unapproved token");
             
             // Verify spender is approved
             if (p.modeOrExpiration > 0) { // Not a transfer
@@ -499,12 +503,12 @@ contract SecurePermit3Integration {
             
             // Verify amount is within limits
             if (p.modeOrExpiration > 3 || p.modeOrExpiration == 0) { // Increase or transfer
-                require(p.amountDelta <= maxTokenAmounts[p.token], "Amount exceeds maximum");
+                require(p.amountDelta <= maxTokenAmounts[token], "Amount exceeds maximum");
             }
         }
         
         // 3. Process the permit
-        permit3.permit(owner, salt, deadline, timestamp, chainPermits, signature);
+        permit3.permit(owner, salt, deadline, timestamp, chainPermits.permits, signature);
         
         // 4. Execute business logic
         // ...

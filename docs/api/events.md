@@ -19,14 +19,14 @@ event Permit(
     address indexed spender,  // Spender who received the allowance
     uint160 amount,           // Updated allowance amount
     uint48 expiration,        // New expiration timestamp
-    uint48 timestamp          // Operation timestamp: block.timestamp for the owner's direct call; for a signed permit the signed one (a Decrease's is not stored), or block.timestamp for a Lock signed later
+    uint48 timestamp          // Operation timestamp: block.timestamp for the owner's direct call; for a signed permit the signed one (a Decrease's is not stored, nor is an Unlock's; an Unlock that lifts a lock resets the stored timestamp to 0), or block.timestamp for a Lock signed later
 );
 ```
 
 **Use cases:**
 - Track allowance changes
 - Monitor spending permissions
-- Follow allowance changes per owner, token and spender. The event `timestamp` does not identify the Increase that set the current expiration: `Permit` has no mode field, and Decrease and Lock events carry a timestamp too (a Decrease emits its signed timestamp, which nothing stores). `allowance()` gives the current expiration and stored timestamp, not the operation that produced them. To attribute the expiration to a specific Increase, decode the transactions' operations and replay them in order
+- Follow allowance changes per owner, token and spender. The event `timestamp` does not identify the Increase that set the current expiration: `Permit` has no mode field, and Decrease and Lock events carry a timestamp too (a Decrease emits its signed timestamp, which nothing stores, and an Unlock's is not stored either; an Unlock that lifts a lock resets the stored timestamp to 0). `allowance()` gives the current expiration and stored timestamp, not the operation that produced them. To attribute the expiration to a specific Increase, decode the transactions' operations and replay them in order
 
 ### Approval
 
