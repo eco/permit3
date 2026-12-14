@@ -8,7 +8,7 @@ Source-derived baseline at `eco/permit3@ee41d83f499e3ce05dd4295d7aae4cab01644b93
 
 ### Requirement: permit3.authorization.R001 | Bind authorization and consume its nonce
 
-Single-chain permit authorization SHALL bind owner, salt, deadline, timestamp and the current chain's permit operations. The call SHALL reject an empty permit array and a timestamp after the signature deadline. A successful authorization SHALL consume its owner's salt through nonce validation and require a valid signature.
+Single-chain permit authorization SHALL bind owner, salt, deadline, timestamp and the current chain's permit operations. The call SHALL reject an empty permit array and a call after the signature deadline. A successful authorization SHALL consume its owner's salt through nonce validation and require a valid signature.
 
 #### Scenario: Signature expires
 
