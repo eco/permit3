@@ -209,7 +209,7 @@ The `modeOrExpiration` field defines five distinct operation types:
    - Sets the expiration only if the timestamp is newer than the stored one (with an equal timestamp, the later expiration wins)
    - A timestamp later than `block.timestamp` reverts with `InvalidTimestamp`
    - Special cases:
-      - `amountDelta = 0`: Updates expiration only
+      - `amountDelta = 0`: The amount is unchanged; the expiration and the stored timestamp follow the timestamp rule above
       - `amountDelta = type(uint160).max`: Unlimited approval
 
 ### State Management
