@@ -160,7 +160,8 @@ async function emergencyLockdownAllChains() {
             
             console.log(`🔒 Locking down ${chain}...`);
             
-            const tx = await permit3.permit(
+            // ethers v5: select the proof overload by its signature key
+            const tx = await permit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
                 wallets[chain].address,
                 salt,
                 deadline,
@@ -598,7 +599,8 @@ class MultiSigPermitManager {
         const signatureRequest = await this.createSignatureRequest(operation);
         
         // Execute the permit
-        const tx = await this.permit3.permit(
+        // ethers v5: select the signed single-chain overload by its signature key
+        const tx = await this.permit3["permit(address,bytes32,uint48,uint48,(uint48,bytes32,address,uint160)[],bytes)"](
             primaryOwner,
             signatureRequest.value.salt,
             signatureRequest.value.deadline,

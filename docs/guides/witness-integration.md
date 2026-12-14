@@ -184,8 +184,8 @@ const signature = await signer._signTypedData(domain, types, value);
 #### Client-Side
 
 ```typescript
-// Execute permit with witness
-const permitWithWitnessTx = await permit3.permitWitness(
+// Execute permit with witness. In ethers v5 the overloaded permitWitness is selected by its signature key.
+const permitWithWitnessTx = await permit3["permitWitness(address,bytes32,uint48,uint48,(uint48,bytes32,address,uint160)[],bytes32,string,bytes)"](
     walletAddress,
     salt,
     deadline,
@@ -280,8 +280,8 @@ contract DexWithWitness {
 For cross-chain operations, you can combine witness functionality with unbalanced proofs:
 
 ```typescript
-// Create the permit with witness for cross-chain operation
-const tx = await permit3.permitWitness(
+// Create the permit with witness for cross-chain operation (the permitWitness overload with a ChainPermits and a proof)
+const tx = await permit3["permitWitness(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes32,string,bytes)"](
     owner,
     salt,
     deadline,

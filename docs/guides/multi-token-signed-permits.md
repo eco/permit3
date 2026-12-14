@@ -372,7 +372,8 @@ async function executeMarketplaceSale(
     tokenId
 ) {
     // 1. Execute the signed permit to get NFT transfer rights, and wait until it is mined
-    const approvalTx = await permit3.permit(
+    // ethers v5: select the signed single-chain overload by its signature key
+    const approvalTx = await permit3["permit(address,bytes32,uint48,uint48,(uint48,bytes32,address,uint160)[],bytes)"](
         permitData.owner,
         permitData.salt,
         permitData.deadline,
@@ -414,7 +415,7 @@ async function batchNFTTransferWithPermit(
     // Sign and execute
     const permitData = await createSignedPermit(owner, permits);
     
-    const approvalTx = await permit3.permit(
+    const approvalTx = await permit3["permit(address,bytes32,uint48,uint48,(uint48,bytes32,address,uint160)[],bytes)"](
         permitData.owner,
         permitData.salt,
         permitData.deadline,
@@ -455,7 +456,7 @@ async function executeGameAssetBundle(
     gameItems // the items passed to createGameAssetBundle
 ) {
     // 1. Execute permit to approve all items, and wait until it is mined
-    const approvalTx = await permit3.permit(
+    const approvalTx = await permit3["permit(address,bytes32,uint48,uint48,(uint48,bytes32,address,uint160)[],bytes)"](
         permitData.owner,
         permitData.salt,
         permitData.deadline,

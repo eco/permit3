@@ -171,11 +171,12 @@ Final step is to submit the proof to each chain:
 
 ### Ethereum Implementation
 
-```solidity
+```javascript
 // On Ethereum
 const ethereumPermit3 = IPermit3.connect(PERMIT3_ADDRESS, ethereumProvider);
 
-const ethereumTx = await ethereumPermit3.permit(
+// In ethers v5 (and TypeChain) the overloaded permit is selected by its signature key
+const ethereumTx = await ethereumPermit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
     ownerAddress,
     salt,
     deadline,
@@ -191,11 +192,11 @@ console.log("Ethereum transaction confirmed:", ethereumTx.hash);
 
 ### Arbitrum Implementation
 
-```solidity
+```javascript
 // On Arbitrum
 const arbitrumPermit3 = IPermit3.connect(PERMIT3_ADDRESS, arbitrumProvider);
 
-const arbitrumTx = await arbitrumPermit3.permit(
+const arbitrumTx = await arbitrumPermit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
     ownerAddress,
     salt,
     deadline,
@@ -211,11 +212,11 @@ console.log("Arbitrum transaction confirmed:", arbitrumTx.hash);
 
 ### Optimism Implementation
 
-```solidity
+```javascript
 // On Optimism
 const optimismPermit3 = IPermit3.connect(PERMIT3_ADDRESS, optimismProvider);
 
-const optimismTx = await optimismPermit3.permit(
+const optimismTx = await optimismPermit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
     ownerAddress,
     salt,
     deadline,

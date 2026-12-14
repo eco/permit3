@@ -207,8 +207,11 @@ const optProof = generateMerkleProof(leaves, 2); // Direct array of sibling hash
 #### Step 5: Execute with Unbalanced Proofs
 
 ```javascript
+// In ethers v5 the overloaded permit is selected by its signature key (the overload with a ChainPermits and a proof)
+const PERMIT_WITH_PROOF = "permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)";
+
 // On Ethereum
-await permit3.permit(
+await permit3[PERMIT_WITH_PROOF](
     permitData.owner,
     permitData.salt,
     permitData.deadline,
@@ -219,7 +222,7 @@ await permit3.permit(
 );
 
 // On Arbitrum
-await permit3.permit(
+await permit3[PERMIT_WITH_PROOF](
     permitData.owner,
     permitData.salt,
     permitData.deadline,
@@ -230,7 +233,7 @@ await permit3.permit(
 );
 
 // On Optimism
-await permit3.permit(
+await permit3[PERMIT_WITH_PROOF](
     permitData.owner,
     permitData.salt,
     permitData.deadline,
@@ -255,8 +258,8 @@ const witness = ethers.utils.keccak256(
 );
 const witnessTypeString = "Order order)Order(uint256 orderId)";
 
-// Use permitWitness for witness functionality
-await permit3.permitWitness(
+// Use permitWitness for witness functionality. In ethers v5 the overload is selected by its signature key.
+await permit3["permitWitness(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes32,string,bytes)"](
     permitData.owner,
     permitData.salt,
     permitData.deadline,
