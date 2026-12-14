@@ -110,6 +110,8 @@ const permit3 = new ethers.Contract(
 const permitsHash = await permit3.hashChainPermits(chainPermits);
 ```
 
+With ethers v5, a Contract built from the full Permit3 ABI exposes the overloaded `permit` and `permitWitness` only by their signature keys, so a bare `permit3.permit(...)` is `undefined`. Either list only the overload you call, as above, or use the key, for example `permit3["permit(address,bytes32,uint48,uint48,(uint48,bytes32,address,uint160)[],bytes)"](...)`.
+
 ### Step 4: Define Signature Elements
 
 ```javascript
