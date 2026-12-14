@@ -133,7 +133,7 @@ The most common mode, using `modeOrExpiration` as the expiration timestamp.
 - Adds `amountDelta` to the allowance, whatever the operation timestamp; reverts if the sum overflows `uint160`
 - If `amountDelta` is `type(uint160).max`, sets unlimited approval; an unlimited allowance stays unlimited
 - Sets the expiration to `modeOrExpiration`, and the stored timestamp to the operation timestamp, only if the operation timestamp is newer than the stored one. With an equal timestamp the later expiration wins; with an older timestamp both are left unchanged
-- If `amountDelta` is 0, only the expiration can change
+- If `amountDelta` is 0, the amount is unchanged; the expiration and the stored timestamp follow the rule above
 - Reverts with `InvalidTimestamp` if the operation timestamp is later than `block.timestamp`
 
 ## Timestamp Management
@@ -144,7 +144,7 @@ Every signed permit carries one `timestamp`: the time it was signed. The allowan
 
 1. **Expiration Ordering**: An Increase signed earlier cannot overwrite the expiration set by an Increase signed later, even when the transactions are confirmed in the other order
 
-2. **Cross-Chain Consistency**: The same expiration update, signed once with one timestamp, resolves the same way on every chain
+2. **Cross-Chain Consistency**: Every chain orders the update by its signed timestamp, not by when that chain confirms it, so a slower chain cannot reorder it
 
 > **Important:** Amount changes are applied whatever their timestamp: every Increase adds its `amountDelta` and every Decrease subtracts its own, in the order the transactions run. Replay protection (running the same signed permit twice) comes from the per-salt, non-sequential nonce, not from timestamps. See [Nonce Management](nonce-management.md).
 
@@ -157,7 +157,7 @@ Chain A (Ethereum) ───► [Operation timestamp: 100] ───► [Confirm
 Chain B (Arbitrum) ───► [Operation timestamp: 100] ───► [Confirmed at block time: 110]
 ```
 
-Even though the confirmations happen at different times, both operations use the same timestamp (100), so the expiration they set resolves the same way on both chains.
+Even though the confirmations happen at different times, both operations carry the same timestamp (100). Each chain orders the update by that signed timestamp, not by its confirmation time. Whether the update replaces the expiration on a given chain still depends on that chain's stored timestamp: a stored 90 is replaced, a stored 110 is not.
 
 ### Rules
 
