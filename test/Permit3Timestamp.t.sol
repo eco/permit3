@@ -202,6 +202,108 @@ contract Permit3TimestampTest is TestBase {
         assertEq(storedTs, approvedAt, "a Decrease does not store its timestamp");
     }
 
+    function test_futureDecreaseOnProofPathIsApplied() public {
+        vm.prank(owner);
+        permit3.approve(address(token), spender, 500, 0);
+        (,, uint48 approvedAt) = permit3.allowance(owner, address(token), spender);
+
+        IPermit3.ChainPermits memory cp = _one(uint48(IPermit3.PermitType.Decrease), 100);
+        bytes32[] memory nodes = _otherChainLeaf();
+        uint48 ts = uint48(block.timestamp + 30);
+        bytes memory sig = _signUnbalancedPermit(cp, nodes, DEADLINE, ts, SALT);
+
+        vm.expectEmit(true, true, true, true, address(permit3));
+        emit IPermit.Permit(owner, address(token), spender, 400, 0, ts);
+        permit3.permit(owner, SALT, DEADLINE, ts, cp, nodes, sig);
+
+        (uint160 amount, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 400, "decreased at once");
+        assertEq(expiration, 0);
+        assertEq(storedTs, approvedAt, "a Decrease does not store its timestamp");
+    }
+
+    function test_futureDecreaseOnWitnessPathIsApplied() public {
+        vm.prank(owner);
+        permit3.approve(address(token), spender, 500, 0);
+        (,, uint48 approvedAt) = permit3.allowance(owner, address(token), spender);
+
+        IPermit3.ChainPermits memory cp = _one(uint48(IPermit3.PermitType.Decrease), 100);
+        uint48 ts = uint48(block.timestamp + 30);
+        bytes memory sig = _signWitnessPermit(cp, WITNESS, WITNESS_TYPE_STRING, DEADLINE, ts, SALT);
+
+        vm.expectEmit(true, true, true, true, address(permit3));
+        emit IPermit.Permit(owner, address(token), spender, 400, 0, ts);
+        permit3.permitWitness(owner, SALT, DEADLINE, ts, cp.permits, WITNESS, WITNESS_TYPE_STRING, sig);
+
+        (uint160 amount, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 400, "decreased at once");
+        assertEq(expiration, 0);
+        assertEq(storedTs, approvedAt, "a Decrease does not store its timestamp");
+    }
+
+    function test_futureDecreaseOnWitnessProofPathIsApplied() public {
+        vm.prank(owner);
+        permit3.approve(address(token), spender, 500, 0);
+        (,, uint48 approvedAt) = permit3.allowance(owner, address(token), spender);
+
+        IPermit3.ChainPermits memory cp = _one(uint48(IPermit3.PermitType.Decrease), 100);
+        bytes32[] memory nodes = _otherChainLeaf();
+        uint48 ts = uint48(block.timestamp + 30);
+        bytes memory sig = _signWitnessProof(cp, nodes, ts, SALT);
+
+        vm.expectEmit(true, true, true, true, address(permit3));
+        emit IPermit.Permit(owner, address(token), spender, 400, 0, ts);
+        permit3.permitWitness(owner, SALT, DEADLINE, ts, cp, nodes, WITNESS, WITNESS_TYPE_STRING, sig);
+
+        (uint160 amount, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 400, "decreased at once");
+        assertEq(expiration, 0);
+        assertEq(storedTs, approvedAt, "a Decrease does not store its timestamp");
+    }
+
+    // ---- Lock stores its own timestamp, even a past or zero one ----
+
+    function test_lockWithPastTimestampStoresThePastTimestamp() public {
+        vm.prank(owner);
+        permit3.approve(address(token), spender, 500, 0);
+        (,, uint48 approvedAt) = permit3.allowance(owner, address(token), spender);
+        assertEq(approvedAt, NOW);
+
+        vm.warp(NOW + 1000);
+        IPermit3.ChainPermits memory cp = _one(uint48(IPermit3.PermitType.Lock), 0);
+        uint48 ts = NOW - 500; // older than the stored timestamp and than block.timestamp
+        bytes memory sig = _signPermit(cp, DEADLINE, ts, SALT);
+
+        vm.expectEmit(true, true, true, true, address(permit3));
+        emit IPermit.Permit(owner, address(token), spender, 0, 2, ts);
+        permit3.permit(owner, SALT, DEADLINE, ts, cp.permits, sig);
+
+        (uint160 amount, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 0, "cleared");
+        assertEq(expiration, 2, "locked");
+        assertEq(storedTs, ts, "the signed timestamp, not the older stored one or block.timestamp");
+    }
+
+    function test_lockWithZeroTimestampStoresZero() public {
+        vm.prank(owner);
+        permit3.approve(address(token), spender, 500, 0);
+        (,, uint48 approvedAt) = permit3.allowance(owner, address(token), spender);
+        assertEq(approvedAt, NOW);
+
+        vm.warp(NOW + 1000);
+        IPermit3.ChainPermits memory cp = _one(uint48(IPermit3.PermitType.Lock), 0);
+        bytes memory sig = _signPermit(cp, DEADLINE, 0, SALT);
+
+        vm.expectEmit(true, true, true, true, address(permit3));
+        emit IPermit.Permit(owner, address(token), spender, 0, 2, 0);
+        permit3.permit(owner, SALT, DEADLINE, 0, cp.permits, sig);
+
+        (uint160 amount, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 0, "cleared");
+        assertEq(expiration, 2, "locked");
+        assertEq(storedTs, 0, "zero, not the older stored timestamp or block.timestamp");
+    }
+
     // ---- boundaries ----
 
     function test_timestampEqualToBlockTimestampIsAccepted() public {
