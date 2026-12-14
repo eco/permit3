@@ -26,7 +26,7 @@ event Permit(
 **Use cases:**
 - Track allowance changes
 - Monitor spending permissions
-- See which Increase set the current expiration (the newest `timestamp` wins)
+- Follow allowance changes per owner, token and spender. The event `timestamp` does not identify the Increase that set the current expiration: `Permit` has no mode field, and Decrease and Lock events carry a timestamp too. Read the transaction's operations, or the stored timestamp from `allowance()`, to know which Increase won
 
 ### Approval
 
@@ -176,7 +176,7 @@ When using Permit3 across multiple chains, the same events are emitted on each c
 
 1. **Common salt/nonce**: The same salt is used across all chains for a single logical operation
 2. **Unique chainId**: Each `ChainPermits` structure contains the specific chainId
-3. **Consistent timestamp**: Operations use the same timestamp across chains, so the expiration an Increase sets resolves the same way on every chain (the newest timestamp wins). The timestamp does not order amount changes.
+3. **Consistent timestamp**: Operations use the same timestamp across chains, so every chain orders an expiration update by its signed timestamp, not by when that chain confirms it. Whether an update replaces the expiration still depends on each chain's stored timestamp. The timestamp does not order amount changes.
 
 This allows applications to correlate related events across different blockchains by matching salt, owner, and timestamp values.
 
@@ -188,6 +188,6 @@ Permit3 events are designed to be easily indexed by subgraphs and monitoring ser
 - Index events by `owner` to track all operations for a specific user
 - Index by `token` to monitor activity for specific tokens
 - Index by `salt` to identify cross-chain operations
-- Use `timestamp` to see which Increase set the current expiration (the newest timestamp wins); it does not order amount changes
+- Do not use the event `timestamp` alone to tell which Increase set the current expiration, or to order amount changes. Read the transaction's operations, or the stored timestamp from `allowance()`, to know which Increase won
 
 This enables comprehensive analytics and monitoring of cross-chain token permissions.

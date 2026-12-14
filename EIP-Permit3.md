@@ -211,6 +211,8 @@ The `transferOrExpiration` field defines four distinct operation types:
 if (timestamp > allowed.timestamp) {
     allowed.expiration = transferOrExpiration;
     allowed.timestamp = timestamp;
+} else if (timestamp == allowed.timestamp && transferOrExpiration > allowed.expiration) {
+    allowed.expiration = transferOrExpiration;
 }
 
 // Lock validation
