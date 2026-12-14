@@ -343,7 +343,7 @@ const batchedPermits = {
         // Operation 1
         { modeOrExpiration: future, tokenKey: ethers.utils.hexZeroPad(USDC, 32), account: DEX, amountDelta: 1000e6 },
         // Operation 2
-        { modeOrExpiration: future, tokenKey: ethers.utils.hexZeroPad(WETH, 32), account: DEX, amountDelta: 1e18 },
+        { modeOrExpiration: future, tokenKey: ethers.utils.hexZeroPad(WETH, 32), account: DEX, amountDelta: ethers.utils.parseEther("1") },
         // ... more operations
     ]
 };

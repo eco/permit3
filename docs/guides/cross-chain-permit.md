@@ -36,7 +36,7 @@ const permits = {
             modeOrExpiration: expiration,
             tokenKey: ethers.utils.hexZeroPad(USDC_MAINNET, 32),
             account: spenderAddress,
-            amountDelta: parseEther("100")
+            amountDelta: ethers.utils.parseUnits("100", 6)
         }]
     },
     arbitrum: {
@@ -45,7 +45,7 @@ const permits = {
             modeOrExpiration: expiration,
             tokenKey: ethers.utils.hexZeroPad(USDC_ARBITRUM, 32),
             account: spenderAddress,
-            amountDelta: parseEther("50")
+            amountDelta: ethers.utils.parseUnits("50", 6)
         }]
     },
     optimism: {
@@ -54,7 +54,7 @@ const permits = {
             modeOrExpiration: expiration,
             tokenKey: ethers.utils.hexZeroPad(USDC_OPTIMISM, 32),
             account: spenderAddress,
-            amountDelta: parseEther("75")
+            amountDelta: ethers.utils.parseUnits("75", 6)
         }]
     }
 };
@@ -197,21 +197,21 @@ const ethereumPermits = {
             modeOrExpiration: expiration,
             tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
             account: DEX_ADDRESS,
-            amountDelta: parseEther("1000")
+            amountDelta: ethers.utils.parseUnits("1000", 6)
         },
         {
             // Approve WETH for Lending
             modeOrExpiration: expiration,
             tokenKey: ethers.utils.hexZeroPad(WETH_ADDRESS, 32),
             account: LENDING_ADDRESS,
-            amountDelta: parseEther("10")
+            amountDelta: ethers.utils.parseEther("10")
         },
         {
             // Approve DAI for Yield Farm
             modeOrExpiration: expiration,
             tokenKey: ethers.utils.hexZeroPad(DAI_ADDRESS, 32),
             account: YIELD_FARM_ADDRESS,
-            amountDelta: parseEther("5000")
+            amountDelta: ethers.utils.parseEther("5000")
         }
     ]
 };
@@ -297,10 +297,10 @@ class CrossChainPermitBuilder {
 const builder = new CrossChainPermitBuilder();
 
 builder
-    .addPermit('ethereum', USDC_ETH, DEX_ADDRESS, parseEther('1000'), expiration)
-    .addPermit('ethereum', WETH_ETH, LENDING_ADDRESS, parseEther('10'), expiration)
-    .addPermit('arbitrum', USDC_ARB, DEX_ADDRESS, parseEther('500'), expiration)
-    .addPermit('optimism', USDC_OPT, YIELD_ADDRESS, parseEther('2000'), expiration);
+    .addPermit('ethereum', USDC_ETH, DEX_ADDRESS, ethers.utils.parseUnits('1000', 6), expiration)
+    .addPermit('ethereum', WETH_ETH, LENDING_ADDRESS, ethers.utils.parseEther('10'), expiration)
+    .addPermit('arbitrum', USDC_ARB, DEX_ADDRESS, ethers.utils.parseUnits('500', 6), expiration)
+    .addPermit('optimism', USDC_OPT, YIELD_ADDRESS, ethers.utils.parseUnits('2000', 6), expiration);
 
 const crossChainPermit = await builder.build(signer);
 ```
@@ -478,7 +478,7 @@ async function executeCrossChainPermits() {
                 modeOrExpiration: expiration,
                 tokenKey: ethers.utils.hexZeroPad("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 32), // USDC
                 account: "0x1111111111111111111111111111111111111111", // DEX
-                amountDelta: ethers.utils.parseEther("1000")
+                amountDelta: ethers.utils.parseUnits("1000", 6)
             }]
         },
         arbitrum: {
@@ -487,7 +487,7 @@ async function executeCrossChainPermits() {
                 modeOrExpiration: expiration,
                 tokenKey: ethers.utils.hexZeroPad("0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8", 32), // USDC.e
                 account: "0x2222222222222222222222222222222222222222", // Lending
-                amountDelta: ethers.utils.parseEther("500")
+                amountDelta: ethers.utils.parseUnits("500", 6)
             }]
         },
         optimism: {
@@ -496,7 +496,7 @@ async function executeCrossChainPermits() {
                 modeOrExpiration: expiration,
                 tokenKey: ethers.utils.hexZeroPad("0x7F5c764cBc14f9669B88837ca1490cCa17c31607", 32), // USDC
                 account: "0x3333333333333333333333333333333333333333", // Yield
-                amountDelta: ethers.utils.parseEther("750")
+                amountDelta: ethers.utils.parseUnits("750", 6)
             }]
         }
     };
