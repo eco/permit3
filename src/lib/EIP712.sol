@@ -24,7 +24,7 @@ abstract contract EIP712 is IERC5267 {
 
     // Cache the domain separator as an immutable. The cache is used only when this code runs at the address it was
     // deployed to; under delegatecall (a proxy, or an EIP-7702 delegated account) `address(this) != _cachedThis` and
-    // the separator is rebuilt for the calling address. `block.chainid` is deliberately not part of the key: the
+    // the separator is rebuilt for address(this), the proxy or delegating account. block.chainid is not in the key: the
     // domain uses the constant CROSS_CHAIN_ID for cross-chain signature compatibility.
     bytes32 private immutable _cachedDomainSeparator;
     address private immutable _cachedThis;
