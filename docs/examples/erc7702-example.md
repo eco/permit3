@@ -4,9 +4,9 @@
 <a id="overview"></a>
 ## Overview
 
-This example demonstrates how to integrate the ERC-7702 Token Approver with Permit3 to create a seamless user experience for batch token approvals AND permit operations using Account Abstraction.
+This example demonstrates how to integrate the ERC-7702 Token Approver with Permit3 to create a seamless user experience for batch token approvals and permit operations using Account Abstraction.
 
-The ERC-7702 integration eliminates the need for both approval transactions and signature creation by leveraging delegatecall functionality to approve tokens and execute permit operations in a single transaction.
+The approver exposes `approve(address[] erc20Tokens, address[] erc721Tokens, address[] erc1155Tokens)` and `PERMIT3()`, and nothing else. An EOA that delegates to it approves its tokens to Permit3 in a single transaction. Permit operations are not part of the approver: the owner sends them to Permit3 itself with `permit(AllowanceOrTransfer[])`. `msg.sender` is the owner there, so no signature is needed.
 
 <a id="setup"></a>
 ## Setup
@@ -17,7 +17,7 @@ The ERC-7702 integration eliminates the need for both approval transactions and 
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.27;
 
-import {ERC7702TokenApprover} from "../src/ERC7702TokenApprover.sol";
+import {ERC7702TokenApprover} from "../src/modules/ERC7702TokenApprover.sol";
 import {IPermit3} from "../src/interfaces/IPermit3.sol";
 
 contract ExampleSetup {
@@ -62,7 +62,8 @@ const transaction = {
     type: 0x04, // ERC-7702 transaction type
     authorizationList: [authorization],
     to: userAddress, // User's own address
-    data: approver.interface.encodeFunctionData("approve", [tokens]),
+    // approve(erc20Tokens, erc721Tokens, erc1155Tokens): ERC20 tokens only here
+    data: approver.interface.encodeFunctionData("approve", [tokens, [], []]),
     gasLimit: 100000,
     // ... other fields
 };
@@ -90,16 +91,25 @@ const permits = [
     }
 ];
 
-const transaction = {
+// Transaction 1: ERC-7702 transaction that approves the tokens (ERC20 tokens only here)
+const approveTransaction = {
     type: 0x04,
     authorizationList: [authorization],
     to: userAddress,
-    data: multicall([
-        approver.interface.encodeFunctionData("approve", [tokens]),
-        approver.interface.encodeFunctionData("permit", [permits])
-    ]),
-    gasLimit: 300000, // Higher gas limit for combined operations
+    data: approver.interface.encodeFunctionData("approve", [tokens, [], []]),
+    gasLimit: 50000 + (tokens.length * 24000),
 };
+
+// Transaction 2: the permit operations go to Permit3 itself, sent by the owner (no signature needed).
+// The approver has no permit function. The full Permit3 ABI has several permit overloads, so use the signature key.
+const permitTransaction = {
+    to: permit3.address,
+    data: permit3.interface.encodeFunctionData("permit((uint48,bytes32,address,uint160)[])", [permits]),
+    gasLimit: 50000 + (permits.length * 25000),
+};
+
+await wallet.sendTransaction(approveTransaction);
+await wallet.sendTransaction(permitTransaction);
 ```
 
 <a id="advanced-integration"></a>
@@ -115,11 +125,12 @@ class ERC7702PermitManager {
     }
     
     async batchApproveAndPermit(userAddress, tokens, permits) {
-        // Single ERC-7702 transaction: approve + permit (no signatures needed!)
-        const combinedTx = await this.createCombinedTransaction(userAddress, tokens, permits);
-        const receipt = await userAddress.sendTransaction(combinedTx);
+        // Two transactions, no signatures needed: an ERC-7702 approval, then the permit call to Permit3
+        const { approveTx, permitTx } = await this.createCombinedTransactions(userAddress, tokens, permits);
+        const approveReceipt = await userAddress.sendTransaction(approveTx);
+        const permitReceipt = await userAddress.sendTransaction(permitTx);
         
-        return { receipt };
+        return { approveReceipt, permitReceipt };
     }
     
     async approveOnly(userAddress, tokens) {
@@ -131,25 +142,17 @@ class ERC7702PermitManager {
     }
     
     async permitOnly(userAddress, permits) {
-        // ERC-7702 transaction: just execute permits (requires prior approvals)
+        // Plain transaction to Permit3: just execute permits (requires prior approvals)
         const permitTx = await this.createPermitTransaction(userAddress, permits);
         const receipt = await userAddress.sendTransaction(permitTx);
         
         return { receipt };
     }
     
-    async createCombinedTransaction(userAddress, tokens, permits) {
-        const authorization = await this.signAuthorization(userAddress);
-        
+    async createCombinedTransactions(userAddress, tokens, permits) {
         return {
-            type: 0x04,
-            authorizationList: [authorization],
-            to: userAddress,
-            data: multicall([
-                this.approver.interface.encodeFunctionData("approve", [tokens]),
-                this.approver.interface.encodeFunctionData("permit", [permits])
-            ]),
-            gasLimit: 80000 + (tokens.length * 24000) + (permits.length * 25000),
+            approveTx: await this.createApprovalTransaction(userAddress, tokens),
+            permitTx: await this.createPermitTransaction(userAddress, permits)
         };
     }
     
@@ -160,19 +163,17 @@ class ERC7702PermitManager {
             type: 0x04,
             authorizationList: [authorization],
             to: userAddress,
-            data: this.approver.interface.encodeFunctionData("approve", [tokens]),
+            // approve(erc20Tokens, erc721Tokens, erc1155Tokens): ERC20 tokens only here
+            data: this.approver.interface.encodeFunctionData("approve", [tokens, [], []]),
             gasLimit: 50000 + (tokens.length * 24000),
         };
     }
     
     async createPermitTransaction(userAddress, permits) {
-        const authorization = await this.signAuthorization(userAddress);
-        
+        // The approver has no permit function: the owner calls Permit3 directly. No authorization is needed.
         return {
-            type: 0x04,
-            authorizationList: [authorization],
-            to: userAddress,
-            data: this.approver.interface.encodeFunctionData("permit", [permits]),
+            to: this.permit3.address,
+            data: this.permit3.interface.encodeFunctionData("permit((uint48,bytes32,address,uint160)[])", [permits]),
             gasLimit: 50000 + (permits.length * 25000),
         };
     }
@@ -216,6 +217,8 @@ export function useERC7702Approval() {
     const { data: walletClient } = useWalletClient();
     const [isProcessing, setIsProcessing] = useState(false);
     
+    // PERMIT3_ADDRESS, PERMIT3_ABI and APPROVER_ABI come from your app's configuration.
+    // The approver's ABI has approve(address[],address[],address[]) and PERMIT3(); permit operations go to Permit3.
     const batchApprove = useCallback(async (tokens) => {
         if (!address || !walletClient) return;
         
@@ -230,7 +233,7 @@ export function useERC7702Approval() {
                 data: encodeFunctionData({
                     abi: APPROVER_ABI,
                     functionName: 'approve',
-                    args: [tokens]
+                    args: [tokens, [], []] // ERC20 tokens, ERC721 tokens, ERC1155 tokens
                 }),
                 account: address,
             };
@@ -247,14 +250,11 @@ export function useERC7702Approval() {
         
         setIsProcessing(true);
         try {
-            const authorization = await signAuthorization(address, walletClient);
-            
+            // The owner calls Permit3 directly: msg.sender is the owner, so no signature or authorization is needed
             const transaction = {
-                type: '0x04',
-                authorizationList: [authorization],
-                to: address,
+                to: PERMIT3_ADDRESS,
                 data: encodeFunctionData({
-                    abi: APPROVER_ABI,
+                    abi: PERMIT3_ABI,
                     functionName: 'permit',
                     args: [permits]
                 }),
@@ -269,37 +269,11 @@ export function useERC7702Approval() {
     }, [address, walletClient]);
     
     const approveAndPermit = useCallback(async (tokens, permits) => {
-        if (!address || !walletClient) return;
-        
-        setIsProcessing(true);
-        try {
-            const authorization = await signAuthorization(address, walletClient);
-            
-            const transaction = {
-                type: '0x04',
-                authorizationList: [authorization],
-                to: address,
-                data: multicall([
-                    encodeFunctionData({
-                        abi: APPROVER_ABI,
-                        functionName: 'approve',
-                        args: [tokens]
-                    }),
-                    encodeFunctionData({
-                        abi: APPROVER_ABI,
-                        functionName: 'permit',
-                        args: [permits]
-                    })
-                ]),
-                account: address,
-            };
-            
-            const hash = await walletClient.sendTransaction(transaction);
-            return hash;
-        } finally {
-            setIsProcessing(false);
-        }
-    }, [address, walletClient]);
+        // Two transactions: the ERC-7702 approval, then the permit call to Permit3
+        const approveHash = await batchApprove(tokens);
+        const permitHash = await executePermit(permits);
+        return permitHash ?? approveHash;
+    }, [batchApprove, executePermit]);
     
     return { batchApprove, executePermit, approveAndPermit, isProcessing };
 }
