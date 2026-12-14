@@ -20,6 +20,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Test coverage checker
+        run: bash .github/scripts/check-coverage.test.sh
+
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
         with:
