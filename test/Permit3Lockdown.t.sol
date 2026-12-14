@@ -329,6 +329,42 @@ contract Permit3LockdownTest is TestBase {
         assertEq(storedTs, NOW);
     }
 
+    /// An Unlock on a pair that is not locked changes nothing, relayed or sent by the owner: it cannot reset the
+    /// stored timestamp of a live allowance to revive a superseded Increase
+    function test_unlockOfUnlockedPairKeepsStoredTimestamp() public {
+        vm.warp(NOW + 100);
+        _relayIncrease(NOW + 1 hours, NOW + 100, bytes32(uint256(1)));
+        (uint160 amount, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 100);
+        assertEq(expiration, NOW + 1 hours);
+        assertEq(storedTs, NOW + 100);
+
+        // A relayed Unlock on the unlocked pair
+        vm.warp(NOW + 200);
+        IPermit3.ChainPermits memory cp = _single(_op(uint48(IPermit3.PermitType.Unlock), spender, 0));
+        bytes memory sig = _signPermit(cp, DEADLINE, NOW + 200, bytes32(uint256(2)));
+        permit3.permit(owner, bytes32(uint256(2)), DEADLINE, NOW + 200, cp.permits, sig);
+        (amount, expiration, storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 100, "a relayed Unlock changes nothing: amount");
+        assertEq(expiration, NOW + 1 hours, "a relayed Unlock changes nothing: expiration");
+        assertEq(storedTs, NOW + 100, "a relayed Unlock changes nothing: timestamp");
+
+        // The owner's own Unlock on the unlocked pair
+        vm.prank(owner);
+        permit3.permit(cp.permits);
+        (amount, expiration, storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 100, "the owner's Unlock changes nothing: amount");
+        assertEq(expiration, NOW + 1 hours, "the owner's Unlock changes nothing: expiration");
+        assertEq(storedTs, NOW + 100, "the owner's Unlock changes nothing: timestamp");
+
+        // A superseded Increase (older timestamp, later expiration) adds its amount only
+        _relayIncrease(NOW + 300 days, NOW + 50, bytes32(uint256(3)));
+        (amount, expiration, storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 200, "the superseded Increase adds its amount");
+        assertEq(expiration, NOW + 1 hours, "the superseded Increase does not replace the expiration");
+        assertEq(storedTs, NOW + 100);
+    }
+
     // ---- only the owner's own call lifts a lock ----
 
     /// Signed before the lockdown, dated after it: once its timestamp is reached it still cannot lift the lock

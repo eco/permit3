@@ -84,7 +84,7 @@ struct Allowance {
 
 - **amount**: The quantity of tokens approved for spending
 - **expiration**: Unix timestamp when the allowance becomes invalid
-- **timestamp**: The timestamp of the operation that last set `expiration` or locked the allowance: the signed timestamp of an Increase (only when it is newer than the stored one); for a Lock, its signed timestamp, or `block.timestamp` if the signed one is later; `block.timestamp` for `approve()` and `lockdown()`. A Decrease and an older Increase leave it unchanged; an Unlock resets it to 0. It decides which Increase sets the expiration; it does not order amount changes.
+- **timestamp**: The timestamp of the operation that last set `expiration` or locked the allowance: the signed timestamp of an Increase (only when it is newer than the stored one); for a Lock, its signed timestamp, or `block.timestamp` if the signed one is later; `block.timestamp` for `approve()` and `lockdown()`. A Decrease and an older Increase leave it unchanged; an Unlock that lifts a lock resets it to 0. It decides which Increase sets the expiration; it does not order amount changes.
 
 ### NoncesToInvalidate
 
