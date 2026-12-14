@@ -200,7 +200,7 @@ The `transferOrExpiration` field defines four distinct operation types:
    - Adds `amountDelta` to the allowance, whatever the timestamp
    - Sets the expiration only if the timestamp is newer than the stored one (with an equal timestamp, the later expiration wins)
    - Special cases:
-      - `amountDelta = 0`: Updates expiration only
+      - `amountDelta = 0`: The amount is unchanged; the expiration and the stored timestamp follow the timestamp rule above
       - `amountDelta = type(uint160).max`: Unlimited approval
 
 ### State Management
