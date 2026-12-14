@@ -27,7 +27,7 @@ const riskyPermit = {
         modeOrExpiration: Math.floor(Date.now() / 1000) + (365 * 86400), // 1 year
         tokenKey: ethers.utils.hexZeroPad(USDC_ADDRESS, 32),
         account: DEX_ADDRESS,
-        amountDelta: ethers.constants.MaxUint256 // Unlimited approval (RISKY)
+        amountDelta: ethers.BigNumber.from(2).pow(160).sub(1) // Unlimited approval: type(uint160).max (RISKY)
     }]
 };
 ```
@@ -302,7 +302,7 @@ function monitorPermitEvents() {
     // Listen for Permit events
     permit3.on("Permit", (owner, token, spender, amount, expiration, timestamp, event) => {
         // Check for suspicious activity
-        if (amount.eq(ethers.constants.MaxUint256)) {
+        if (amount.eq(ethers.BigNumber.from(2).pow(160).sub(1))) {
             sendAlert(`ALERT: Unlimited approval detected for ${owner}`);
         }
         
@@ -354,7 +354,7 @@ function ApprovalConfirmation({ token, spender, amount, expiration, onConfirm, o
     
     useEffect(() => {
         // Check for risky approvals
-        if (amount.eq(ethers.constants.MaxUint256)) {
+        if (amount.eq(ethers.BigNumber.from(2).pow(160).sub(1))) {
             setShowWarning(true);
         }
         
@@ -384,7 +384,7 @@ function ApprovalConfirmation({ token, spender, amount, expiration, onConfirm, o
                     <h4>⚠️ Security Warning</h4>
                     <p>This approval includes potentially risky settings:</p>
                     <ul>
-                        {amount.eq(ethers.constants.MaxUint256) && (
+                        {amount.eq(ethers.BigNumber.from(2).pow(160).sub(1)) && (
                             <li>Unlimited approval amount</li>
                         )}
                         {expiration > Math.floor(Date.now() / 1000) + (30 * 86400) && (

@@ -213,7 +213,7 @@ async function createCollectionPermitSignature(
         modeOrExpiration: expiration,
         tokenKey: addressKey(nftContract), // Address key for collection-wide
         account: spender,
-        amountDelta: ethers.constants.MaxUint160 // Max for unlimited
+        amountDelta: ethers.BigNumber.from(2).pow(160).sub(1) // type(uint160).max: unlimited
     }];
     
     // Rest of signature creation similar to Example 1

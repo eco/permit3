@@ -130,7 +130,7 @@ const chainPermits = {
             modeOrExpiration: expiration,
             tokenKey: ethers.utils.hexZeroPad(WETH_ADDRESS, 32),
             account: DEX3_ADDRESS,
-            amountDelta: ethers.constants.MaxUint256 // Unlimited approval
+            amountDelta: ethers.BigNumber.from(2).pow(160).sub(1) // Unlimited approval: type(uint160).max
         }
     ]
 };
