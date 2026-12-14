@@ -106,12 +106,16 @@ async function signEmergencyLock(pairs) { // pairs: [{ token, spender }]
     const salt = ethers.utils.hexlify(ethers.utils.randomBytes(32));
     const chainId = (await wallet.provider.getNetwork()).chainId;
 
+    // signPermit is not a library function: it stands for the signing steps of the Signature Creation Guide
+    // (hash { chainId, permits }, build the Permit3 typed data, then wallet._signTypedData(domain, types, value))
     const signature = await signPermit(wallet, domain, { chainId, permits }, salt, deadline, timestamp);
 
     // The relayer submits: permit3.permit(owner, salt, deadline, timestamp, permits, signature)
     return { owner: wallet.address, salt, deadline, timestamp, permits, signature };
 }
 ```
+
+`signPermit` and `domain` are not defined here. Steps 3 to 5 of the [Signature Creation Guide](./signature-creation.md#signature-creation-process) show how to hash the permits, build the EIP-712 domain and types, and sign them.
 
 ### Nonce Management
 

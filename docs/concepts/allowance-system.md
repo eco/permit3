@@ -177,6 +177,7 @@ Sign the timestamp of the latest block of the chain the permit will run on. For 
 // providers: the providers of those chains, as an array or as an object keyed by chain name
 async function signingTimestamp(providers) {
     const blocks = await Promise.all(Object.values(providers).map(provider => provider.getBlock('latest')));
+    if (blocks.length === 0) throw new Error('signingTimestamp: no providers');
     return Math.min(...blocks.map(block => block.timestamp));
 }
 ```
