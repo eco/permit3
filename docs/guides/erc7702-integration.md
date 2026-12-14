@@ -136,7 +136,7 @@ data: permit3.interface.encodeFunctionData("permit((uint48,bytes32,address,uint1
 1. **Infinite Approvals**: The `approve()` function always sets infinite allowances
 2. **No Access Control**: `approve()` is publicly callable (there is no caller check; security comes from ERC-7702 authorization)
 3. **Atomic Operations**: All operations succeed or the entire transaction reverts
-4. **Persistent Delegation**: An authorization is not single-use. The delegation stays in place until a later authorization replaces or clears it, and anyone can call `approve()` on the delegated account in the meantime
+4. **Persistent Delegation**: Each authorization tuple is consumed when it is applied: its nonce must equal the authorizing account's nonce, which is then incremented, so the same tuple cannot be applied again. The delegation it sets is what persists, until a later authorization replaces or clears it, and anyone can call `approve()` on the delegated account in the meantime
 5. **Direct Authority**: Permit3's `permit(AllowanceOrTransfer[])` uses the caller as token owner - no signature verification needed
 
 <a id="example-transaction-structure"></a>
