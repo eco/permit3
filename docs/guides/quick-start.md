@@ -304,6 +304,10 @@ const merkleRoot = buildMerkleRoot(leaves);
 // Sign the merkle root
 const signature = signPermit3(owner, salt, deadline, timestamp, merkleRoot);
 
+// In ethers v5 the overloaded permit is selected by its signature key: a Contract built from the full
+// Permit3 ABI has no bare permit(...). This is the overload that takes a ChainPermits and a Merkle proof.
+const PERMIT_WITH_PROOF = "permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)";
+
 // Generate merkle proofs (use a library in production)
 function generateMerkleProof(leaves, targetIndex) {
     // Returns array of sibling hashes
@@ -319,7 +323,7 @@ const ethProof = {
     proof: generateMerkleProof(leaves, 0) // Direct array
 };
 
-permit3.permit(owner, salt, deadline, timestamp, ethProof.permits, ethProof.proof, signature);
+permit3[PERMIT_WITH_PROOF](owner, salt, deadline, timestamp, ethProof.permits, ethProof.proof, signature);
 
 // On Arbitrum
 const arbProof = {
@@ -327,7 +331,7 @@ const arbProof = {
     proof: generateMerkleProof(leaves, 1) // Direct array
 };
 
-permit3.permit(owner, salt, deadline, timestamp, arbProof.permits, arbProof.proof, signature);
+permit3[PERMIT_WITH_PROOF](owner, salt, deadline, timestamp, arbProof.permits, arbProof.proof, signature);
 
 // On Optimism
 const optProof = {
@@ -335,7 +339,7 @@ const optProof = {
     proof: generateMerkleProof(leaves, 2) // Direct array
 };
 
-permit3.permit(owner, salt, deadline, timestamp, optProof.permits, optProof.proof, signature);
+permit3[PERMIT_WITH_PROOF](owner, salt, deadline, timestamp, optProof.permits, optProof.proof, signature);
 ```
 
 <a id="common-operations"></a>

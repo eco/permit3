@@ -76,8 +76,9 @@ const TokenApproval = () => {
                 amountDelta: parsedAmount
             }];
             
-            // The owner's own call needs no signature: permit(AllowanceOrTransfer[])
-            const tx = await permit3.permit(permits);
+            // The owner's own call needs no signature: permit(AllowanceOrTransfer[]).
+            // In ethers v5 an overloaded function is selected by its signature key on a Contract built from the full ABI.
+            const tx = await permit3["permit((uint48,bytes32,address,uint160)[])"](permits);
             
             await tx.wait();
             setSuccess(true);
@@ -339,8 +340,9 @@ class CrossChainCoordinator {
         // Get the contract for this chain
         const permit3 = this.permit3Contracts[chainName];
         
-        // Execute the unbalanced permit
-        const tx = await permit3.permit(
+        // Execute the unbalanced permit: the overload that takes a ChainPermits and a Merkle proof,
+        // selected by its signature key (ethers v5 has no bare permit on a Contract built from the full ABI)
+        const tx = await permit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
             owner,
             salt,
             deadline,
