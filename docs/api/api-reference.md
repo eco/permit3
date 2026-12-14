@@ -476,6 +476,8 @@ function hashNoncesToInvalidate(
 
 **Returns:** EIP-712 compatible hash
 
+**Deployments built before this change:** The contract at the address listed in the [README](../../README.md), and any other deployment built before this change, computes the legacy encoding `keccak256(abi.encode(typehash, chainId, salts))` for this leaf. Off-chain code should call `hashNoncesToInvalidate` on the contract it targets rather than reproduce the leaf.
+
 #### Domain Separator
 
 ```solidity
