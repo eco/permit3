@@ -243,7 +243,8 @@ class CrossChainPermitHelper {
         const contract = this.contracts[chain];
         const { permits, proof } = permitData.proofs[chain];
         
-        return contract.permit(
+        // ethers v5: select the overload that takes a ChainPermits and a Merkle proof by its signature key
+        return contract["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
             permitData.owner,
             permitData.salt,
             permitData.deadline,
