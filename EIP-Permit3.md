@@ -235,6 +235,8 @@ if (allowed.expiration == LOCKED_ALLOWANCE &&
 if (timestamp > allowed.timestamp) {
     allowed.expiration = modeOrExpiration;
     allowed.timestamp = timestamp;
+} else if (timestamp == allowed.timestamp && modeOrExpiration > allowed.expiration) {
+    allowed.expiration = modeOrExpiration;
 }
 ```
 
