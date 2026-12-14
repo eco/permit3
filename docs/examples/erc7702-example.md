@@ -43,7 +43,7 @@ contract ExampleSetup {
 ```javascript
 // 1. Prepare token addresses
 const tokens = [
-    "0xA0b86a33E6441c4d9dB1b7e8D44d6A9a7b91c2b8", // USDC
+    "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // USDC
 ];
 
 // 2. Create ERC-7702 authorization
@@ -77,15 +77,15 @@ const txHash = await wallet.sendTransaction(transaction);
 ```javascript
 // Batch approve multiple tokens AND execute permit operations
 const tokens = [
-    "0xA0b86a33E6441c4d9dB1b7e8D44d6A9a7b91c2b8", // USDC
+    "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // USDC
     "0xdAC17F958D2ee523a2206206994597C13D831ec7", // USDT
     "0x6B175474E89094C44Da98b954EedeAC495271d0F", // DAI
 ];
 
 const permits = [
     {
-        modeOrExpiration: 2000, // Expiration timestamp
-        tokenKey: ethers.utils.hexZeroPad("0xA0b86a33E6441c4d9dB1b7e8D44d6A9a7b91c2b8", 32),
+        modeOrExpiration: Math.floor(Date.now() / 1000) + 86400, // Expiration timestamp: 24 hours from now
+        tokenKey: ethers.utils.hexZeroPad("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 32),
         account: spenderAddress,
         amountDelta: ethers.utils.parseUnits("1000", 6) // 1000 USDC
     }
@@ -399,16 +399,16 @@ function DApp() {
     const [showModal, setShowModal] = useState(false);
     
     const requiredTokens = [
-        { address: "0xA0b86a33E6441c4d9dB1b7e8D44d6A9a7b91c2b8", symbol: "USDC" },
+        { address: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", symbol: "USDC" },
         { address: "0xdAC17F958D2ee523a2206206994597C13D831ec7", symbol: "USDT" },
         { address: "0x6B175474E89094C44Da98b954EedeAC495271d0F", symbol: "DAI" },
     ];
     
     const permitOperations = [
         {
-            modeOrExpiration: 1735689600, // Expiration timestamp
-            tokenKey: ethers.utils.hexZeroPad("0xA0b86a33E6441c4d9dB1b7e8D44d6A9a7b91c2b8", 32),
-            account: "0x742D35cc6634C0532925a3b8D0C23b881A32a6AB", // DEX contract
+            modeOrExpiration: Math.floor(Date.now() / 1000) + 86400, // Expiration timestamp: 24 hours from now
+            tokenKey: ethers.utils.hexZeroPad("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 32),
+            account: "0x742D35CC6634C0532925A3b8D0c23b881A32A6Ab", // DEX contract
             amountDelta: ethers.utils.parseUnits("1000", 6) // 1000 USDC allowance
         }
     ];
