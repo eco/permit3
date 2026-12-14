@@ -15,7 +15,7 @@ The central structure for all permission operations in Permit3. This unified str
 ```solidity
 struct AllowanceOrTransfer {
     uint48 modeOrExpiration;    // Operation mode or expiration timestamp
-    address token;              // Token address
+    bytes32 tokenKey;           // Token key (see below)
     address account;            // Spender address or transfer recipient
     uint160 amountDelta;        // Amount change or transfer amount
 }
@@ -26,16 +26,18 @@ struct AllowanceOrTransfer {
 - **modeOrExpiration**: Determines the operation type
   - `0`: TransferERC20 mode (execute immediate ERC20 transfer)
   - `1`: Decrease mode (reduce allowance)
-  - `2`: Lock mode (lock allowances)
-  - `3`: Unlock mode (unlock allowances)
+  - `2`: Lock mode (lock one token/account pair)
+  - `3`: Unlock mode (unlock one token/account pair; only in a call sent by the owner itself)
   - `>3`: Increase mode (value serves as expiration timestamp)
 
-- **token**: The ERC20 token address this operation applies to
+- **tokenKey**: The token this operation applies to, as a 32-byte key:
+  - An ERC20, or a whole NFT/ERC1155 collection: the token address left-padded to 32 bytes, `bytes32(uint256(uint160(token)))` (ethers v5: `ethers.utils.hexZeroPad(token, 32)`). TransferERC20 operations use this form.
+  - One NFT or ERC1155 id: `keccak256(abi.encodePacked(token, tokenId))` (ethers v5: `ethers.utils.solidityKeccak256(['address', 'uint256'], [token, tokenId])`).
 
 - **account**: 
   - For transfers: The recipient address
   - For allowances: The approved spender address
-  - For lock/unlock: Often set to `address(0)`
+  - For lock/unlock: The account to lock or unlock (the zero address reverts with `ZeroAccount`)
 
 - **amountDelta**:
   - For transfers: The transfer amount
@@ -74,7 +76,7 @@ Internal structure used to track token allowances.
 struct Allowance {
     uint160 amount;        // Approved amount
     uint48 expiration;     // Timestamp when the allowance expires
-    uint48 timestamp;      // Timestamp when allowance was last updated
+    uint48 timestamp;      // Timestamp of the operation that last set the expiration or locked
 }
 ```
 
@@ -82,7 +84,7 @@ struct Allowance {
 
 - **amount**: The quantity of tokens approved for spending
 - **expiration**: Unix timestamp when the allowance becomes invalid
-- **timestamp**: Last update timestamp, used for ordering operations across chains
+- **timestamp**: The timestamp of the operation that last set `expiration` or locked the allowance: the signed timestamp of an Increase (only when it is newer than the stored one); for a Lock, its signed timestamp, or `block.timestamp` if the signed one is later; `block.timestamp` for `approve()` and `lockdown()`. A Decrease and an older Increase leave it unchanged; an Unlock that lifts a lock resets it to 0. It decides which Increase sets the expiration; it does not order amount changes.
 
 ### NoncesToInvalidate
 

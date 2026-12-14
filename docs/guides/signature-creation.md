@@ -40,20 +40,7 @@ const types = {
         { name: 'salt', type: 'bytes32' },
         { name: 'deadline', type: 'uint48' },
         { name: 'timestamp', type: 'uint48' },
-        { name: 'merkleRoot', type: 'bytes32' }
-    ],
-    
-    // Supporting types for permit data
-    ChainPermits: [
-        { name: 'chainId', type: 'uint64' },
-        { name: 'permits', type: 'AllowanceOrTransfer[]' }
-    ],
-    
-    AllowanceOrTransfer: [
-        { name: 'modeOrExpiration', type: 'uint48' },
-        { name: 'token', type: 'address' },
-        { name: 'account', type: 'address' },
-        { name: 'amountDelta', type: 'uint160' }
+        { name: 'merkleRoot', type: 'bytes32' } // permit3.hashChainPermits(chainPermits), or a cross-chain root
     ]
 };
 ```
@@ -98,7 +85,7 @@ const chainPermits = {
     chainId: 1, // Ethereum mainnet
     permits: [{
         modeOrExpiration: Math.floor(Date.now() / 1000) + 86400, // 24h from now
-        token: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // USDC
+        tokenKey: ethers.utils.hexZeroPad("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 32), // USDC
         account: "0x1111111111111111111111111111111111111111", // Spender
         amountDelta: ethers.utils.parseUnits("1000", 6) // 1000 USDC
     }]
@@ -111,13 +98,19 @@ const chainPermits = {
 // Initialize Permit3 contract
 const permit3 = new ethers.Contract(
     PERMIT3_ADDRESS,
-    ["function hashChainPermits(tuple(uint256,tuple(uint48,address,address,uint160)[]) permits) external pure returns (bytes32)"],
+    [
+        "function hashChainPermits(tuple(uint64 chainId, tuple(uint48 modeOrExpiration, bytes32 tokenKey, address account, uint160 amountDelta)[] permits) chainPermits) external pure returns (bytes32)",
+        "function permit(address owner, bytes32 salt, uint48 deadline, uint48 timestamp, tuple(uint48 modeOrExpiration, bytes32 tokenKey, address account, uint160 amountDelta)[] permits, bytes signature)",
+        "function permitWitness(address owner, bytes32 salt, uint48 deadline, uint48 timestamp, tuple(uint48 modeOrExpiration, bytes32 tokenKey, address account, uint160 amountDelta)[] permits, bytes32 witness, string witnessTypeString, bytes signature)"
+    ],
     signer
 );
 
 // Calculate hash for permit data
 const permitsHash = await permit3.hashChainPermits(chainPermits);
 ```
+
+With ethers v5, a Contract built from the full Permit3 ABI exposes the overloaded `permit` and `permitWitness` only by their signature keys, so a bare `permit3.permit(...)` is `undefined`. Either list only the overload you call, as above, or use the key, for example `permit3["permit(address,bytes32,uint48,uint48,(uint48,bytes32,address,uint160)[],bytes)"](...)`.
 
 ### Step 4: Define Signature Elements
 
@@ -129,8 +122,9 @@ const salt = ethers.utils.randomBytes(32);
 const now = Math.floor(Date.now() / 1000);
 const deadline = now + 3600; // 1 hour from now
 
-// Set the operation timestamp
-const timestamp = now;
+// Set the operation timestamp: the latest block time, not the wall clock (see "Signing the Timestamp"
+// in docs/concepts/allowance-system.md)
+const timestamp = (await provider.getBlock('latest')).timestamp;
 
 // Create the value to sign
 const value = {
@@ -198,7 +192,7 @@ const tx = await permit3.permit(
     value.salt,
     value.deadline,
     value.timestamp,
-    chainPermits,
+    chainPermits.permits, // the single-chain permit() takes the operations array
     signature
 );
 
@@ -282,7 +276,7 @@ const witnessTypes = {
     ],
     AllowanceOrTransfer: [
         { name: 'modeOrExpiration', type: 'uint48' },
-        { name: 'token', type: 'address' },
+        { name: 'tokenKey', type: 'bytes32' },
         { name: 'account', type: 'address' },
         { name: 'amountDelta', type: 'uint160' }
     ]
@@ -316,7 +310,7 @@ const tx = await permit3.permitWitness(
     witnessValue.salt,
     witnessValue.deadline,
     witnessValue.timestamp,
-    witnessValue.permitted,
+    witnessValue.permitted.permits, // the operations array
     witnessValue.witness,
     witnessTypeString,
     witnessSignature

@@ -125,21 +125,22 @@ Thrown when the witnessTypeString is not properly formatted according to EIP-712
 #### AllowanceLocked
 
 ```solidity
-error AllowanceLocked(address owner, address token, address spender);
+error AllowanceLocked(address owner, bytes32 tokenKey, address spender);
 ```
 
 **Description:**
-Thrown when attempting to modify an allowance that is in the locked state.
+Thrown when an operation needs a (token, account) pair that is locked. An Increase or an Unlock whose signed timestamp is later than `block.timestamp` reverts with `InvalidTimestamp` before this check.
 
 **Possible Causes:**
-- Trying to increase/decrease a locked allowance
-- Attempting to transfer using a locked allowance
-- Security lockdown in effect
+- Trying to approve, increase, decrease or lock a locked allowance
+- The locked account trying to spend through its allowance
+- A TransferERC20 operation to a locked recipient
+- A signed Unlock of a locked pair, submitted by anyone other than the owner
 
 **Mitigation:**
 - Check if an allowance is locked before attempting operations
-- Use the unlock operation (mode 3) to remove the lock
-- Ensure the unlock operation has a more recent timestamp than the lock
+- The owner removes the lock with an Unlock operation (mode 3) in a call sent from its own account; a relayed signature cannot unlock
+- Before unlocking, cancel with `invalidateNonces` any signed permit that the lock blocked and that must not run
 
 <a id="proof-errors"></a>
 ### Proof Errors
@@ -252,25 +253,6 @@ Thrown when an empty array is provided where operations require at least one ele
 
 ### Address Validation Errors
 
-#### ZeroOwner
-
-```solidity
-error ZeroOwner();
-```
-
-**Description:**
-Thrown when the owner address is zero (0x0).
-
-**Possible Causes:**
-- Uninitialized owner address
-- Logic error in address assignment
-- Invalid function parameters
-
-**Mitigation:**
-- Validate owner addresses before function calls
-- Ensure proper address initialization
-- Use address validation in client code
-
 #### ZeroToken
 
 ```solidity
@@ -308,44 +290,6 @@ Thrown when the spender address is zero (0x0).
 - Validate spender addresses before approval operations
 - Ensure proper spender identification
 - Use address validation in client code
-
-#### ZeroFrom
-
-```solidity
-error ZeroFrom();
-```
-
-**Description:**
-Thrown when the from address is zero (0x0) in transfer operations.
-
-**Possible Causes:**
-- Uninitialized from address
-- Invalid transfer source
-- Logic error in transfer setup
-
-**Mitigation:**
-- Validate from addresses before transfer operations
-- Ensure proper source address identification
-- Use address validation for transfers
-
-#### ZeroTo
-
-```solidity
-error ZeroTo();
-```
-
-**Description:**
-Thrown when the to address is zero (0x0) in transfer operations.
-
-**Possible Causes:**
-- Uninitialized to address
-- Invalid transfer destination
-- Logic error in transfer setup
-
-**Mitigation:**
-- Validate to addresses before transfer operations
-- Ensure proper destination address identification
-- Use address validation for transfers
 
 #### ZeroAccount
 
@@ -412,6 +356,29 @@ Thrown when an invalid expiration timestamp is provided.
 - Validate expiration times before operations
 - Account for network delays and block times
 
+#### InvalidTimestamp
+
+```solidity
+error InvalidTimestamp(uint48 providedTimestamp, uint48 currentTimestamp);
+```
+
+**Description:**
+Thrown when a permit contains an Increase or an Unlock operation and its signed `timestamp` is later than `block.timestamp`. A Lock stores `block.timestamp` instead of a later timestamp, and a Decrease and a TransferERC20 operation ignore the timestamp, so they never throw it.
+
+**Parameters:**
+- `providedTimestamp`: The signed timestamp of the permit
+- `currentTimestamp`: The current block timestamp
+
+**Possible Causes:**
+- The permit was signed with the wall clock (`Date.now()`) and the signer's clock runs ahead of the chain
+- The chain's block timestamps lag the wall clock
+- A cross-chain permit signed with a timestamp that has not yet been reached on one of its chains
+
+**Mitigation:**
+- Retry: the revert consumes nothing, so the same signature can be retried once `block.timestamp` reaches the signed timestamp, before its deadline; its other checks still apply
+- Sign the latest block timestamp of the target chain, or the smallest one across all chains of a cross-chain permit
+- To replace the permit instead of retrying, cancel it first with `invalidateNonces`
+
 <a id="error-handling-best-practices"></a>
 ## Error Handling Best Practices
 
@@ -442,6 +409,7 @@ Thrown when an invalid expiration timestamp is provided.
 | Chain | WrongChainId | High | Yes | Verify network connection |
 | Witness | InvalidWitnessTypeString | Medium | Yes | Validate format |
 | Allowance | AllowanceLocked | Medium | Yes | Check lock status first |
+| Allowance | InvalidTimestamp | Low | Yes (retry later) | Sign the latest block timestamp |
 | Proof | InvalidMerkleProof | High | Yes | Verify proof locally |
 
 <a id="cross-chain-error-handling"></a>

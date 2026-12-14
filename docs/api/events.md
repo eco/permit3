@@ -19,14 +19,14 @@ event Permit(
     address indexed spender,  // Spender who received the allowance
     uint160 amount,           // Updated allowance amount
     uint48 expiration,        // New expiration timestamp
-    uint48 timestamp          // Update timestamp
+    uint48 timestamp          // Operation timestamp: block.timestamp for the owner's direct call; for a signed permit the signed one (a Decrease's is not stored, nor is an Unlock's; an Unlock that lifts a lock resets the stored timestamp to 0), or block.timestamp for a Lock signed later
 );
 ```
 
 **Use cases:**
 - Track allowance changes
 - Monitor spending permissions
-- Track operation ordering by timestamp
+- Follow allowance changes per owner, token and spender. The event `timestamp` does not identify the Increase that set the current expiration: `Permit` has no mode field, and Decrease and Lock events carry a timestamp too (a Decrease emits its signed timestamp, which nothing stores, and an Unlock's is not stored either; an Unlock that lifts a lock resets the stored timestamp to 0). `allowance()` gives the current expiration and stored timestamp, not the operation that produced them. To attribute the expiration to a specific Increase, decode the transactions' operations and replay them in order
 
 ### Approval
 
@@ -176,7 +176,7 @@ When using Permit3 across multiple chains, the same events are emitted on each c
 
 1. **Common salt/nonce**: The same salt is used across all chains for a single logical operation
 2. **Unique chainId**: Each `ChainPermits` structure contains the specific chainId
-3. **Consistent timestamp**: Operations use the same timestamp across chains for ordering
+3. **Consistent timestamp**: Operations use the same timestamp across chains, so every chain orders an expiration update by its signed timestamp, not by when that chain confirms it. Whether an update replaces the expiration still depends on each chain's stored timestamp. The timestamp does not order amount changes.
 
 This allows applications to correlate related events across different blockchains by matching salt, owner, and timestamp values.
 
@@ -188,6 +188,6 @@ Permit3 events are designed to be easily indexed by subgraphs and monitoring ser
 - Index events by `owner` to track all operations for a specific user
 - Index by `token` to monitor activity for specific tokens
 - Index by `salt` to identify cross-chain operations
-- Use `timestamp` to determine operation ordering
+- Do not use the event `timestamp` alone to tell which Increase set the current expiration, or to order amount changes. `allowance()` gives the current expiration and stored timestamp, not the operation that produced them. To attribute the expiration to a specific Increase, decode the transactions' operations and replay them in order
 
 This enables comprehensive analytics and monitoring of cross-chain token permissions.

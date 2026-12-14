@@ -74,13 +74,11 @@ This enables both granular control and efficient bulk operations.
 To efficiently manage permissions for millions of potential token IDs, Permit3 uses deterministic encoding:
 
 ```solidity
-// Encode token + tokenId as unique address identifier
-address encodedId = address(uint160(uint256(
-    keccak256(abi.encodePacked(token, tokenId))
-)));
+// Encode token + tokenId as a unique 32-byte storage key (MultiTokenPermit._getTokenKey)
+bytes32 tokenKey = keccak256(abi.encodePacked(token, tokenId));
 ```
 
-This creates a unique "virtual address" for each token ID that reuses the existing allowance storage system.
+The full `bytes32` is the key: it is not truncated to an address. A collection-wide allowance uses the token address as bytes32 (`bytes32(uint256(uint160(token)))`) as its key. Both kinds of key reuse the existing allowance storage system.
 
 #### Multi-Token Batch Operations
 
@@ -122,13 +120,14 @@ Permit3 builds on these fundamental data structures:
  *        = 2: Lock allowance mode
  *        = 3: UnLock allowance mode
  *        > 3: Increase allowance mode, new expiration timestamp
- * @param token Address of the ERC20 token
+ * @param tokenKey Token key: bytes32(uint256(uint160(token))) for an ERC20 or a whole collection,
+ *        keccak256(abi.encodePacked(token, tokenId)) for one NFT or ERC1155 id
  * @param account Transfer recipient (for mode 0) or approved spender (for allowance)
  * @param amountDelta Allowance change or transfer amount
  */
 struct AllowanceOrTransfer {
     uint48 modeOrExpiration;
-    address token;
+    bytes32 tokenKey;
     address account;
     uint160 amountDelta;
 }
@@ -178,53 +177,73 @@ function permitWitness(
 
 ### Operation Modes
 
-The `transferOrExpiration` field defines four distinct operation types:
+The `modeOrExpiration` field defines five distinct operation types:
 
 1. **Transfer** (`value = 0`)
    - Direct token transfer execution
    - `spender` = recipient address
    - `amountDelta` = transfer amount
+   - Does not read the timestamp
 
 2. **Decrease** (`value = 1`)
    - Reduces allowance
    - Normal: decrease by `amountDelta`
    - Special: `type(uint160).max` sets to zero
+   - Neither stores nor compares the timestamp; its event carries the signed value, even one later than `block.timestamp`
 
 3. **Lock** (`value = 2`)
-   - Activates account security mode
+   - Locks one (token, account) pair: blocks spending by the account, every allowance change, and transfers to the account
    - Sets allowance to zero
-   - Records timestamp for future validations
-   - Only allows decrease operations
+   - Records its timestamp. A timestamp later than `block.timestamp` is clamped: the Lock records and emits `block.timestamp`
+   - Only an Unlock sent by the owner's own call removes it; a relayed signature cannot
 
-4. **Increase/Update** (`value > 2`)
-   - Timestamp-based expiration
-   - Updates allowance if timestamp is newer
+4. **Unlock** (`value = 3`)
+   - Removes a lock; on a pair that is not locked it changes nothing
+   - Lifts a lock only in a call sent by the owner itself (`msg.sender == owner`). On a locked pair, a relayed Unlock reverts with `AllowanceLocked`, or with `InvalidTimestamp` while its signed timestamp is later than `block.timestamp`
+   - A timestamp later than `block.timestamp` reverts with `InvalidTimestamp` before the lock is checked, also when the owner submits a signed Unlock itself
+   - Leaves the amount at zero and resets the stored timestamp to 0, so the pair behaves like one that was never used
+
+5. **Increase/Update** (`value > 3`)
+   - Adds `amountDelta` to the allowance, whatever the timestamp
+   - Sets the expiration only if the timestamp is newer than the stored one (with an equal timestamp, the later expiration wins)
+   - A timestamp later than `block.timestamp` reverts with `InvalidTimestamp`
    - Special cases:
-      - `amountDelta = 0`: Updates expiration only
+      - `amountDelta = 0`: The amount is unchanged; the expiration and the stored timestamp follow the timestamp rule above
       - `amountDelta = type(uint160).max`: Unlimited approval
 
 ### State Management
 
 #### Timestamp Control
 ```solidity
-// Update rules
-if (timestamp > allowed.timestamp) {
-    allowed.expiration = transferOrExpiration;
-    allowed.timestamp = timestamp;
+// 1. Future timestamps, checked first for every allowance operation (TransferERC20 does not reach this)
+if (timestamp > block.timestamp) {
+    if (operation == LOCK) {
+        timestamp = block.timestamp; // a future Lock records and emits block.timestamp
+    } else if (operation != DECREASE) {
+        revert InvalidTimestamp(timestamp, block.timestamp); // Increase, Unlock
+    }
 }
 
-// Lock validation
-if (allowed.expiration == LOCKED_ALLOWANCE && 
-    timestamp < allowed.timestamp) {
-    revert AllowanceLocked();
+// 2. Lock validation: a locked pair rejects every operation except an Unlock sent by the owner itself
+if (allowed.expiration == LOCKED_ALLOWANCE &&
+    (operation != UNLOCK || msg.sender != owner)) {
+    revert AllowanceLocked(owner, tokenKey, account);
+}
+
+// 3. Expiration rule for Increase/Update. The amount was already added, whatever the timestamp.
+if (timestamp > allowed.timestamp) {
+    allowed.expiration = modeOrExpiration;
+    allowed.timestamp = timestamp;
+} else if (timestamp == allowed.timestamp && modeOrExpiration > allowed.expiration) {
+    allowed.expiration = modeOrExpiration;
 }
 ```
 
 #### Asynchronous Processing
 - Operations can arrive in any order
-- Most recent timestamp takes precedence in expiration updates
-- Prevents cross-chain race conditions
-- Maintains consistent state across chains
+- For Increase/Update operations, the most recent timestamp decides the expiration
+- Amounts are applied in the order transactions run, whatever their timestamps
+- Replay protection comes from per-salt nonces, not from timestamps
 
 ### Cross-Chain Operations with Gas Optimization
 
@@ -297,8 +316,8 @@ merkleRoot = buildMerkleTree([ethLeaf, arbLeaf, optLeaf])
 1. **Works with Old Systems**
 ```solidity
 // If you already use Permit2, this still works:
-function approve(address token, address spender, uint160 amount) external;
-function transferFrom(address from, address to, uint160 amount) external;
+function approve(address token, address spender, uint160 amount, uint48 expiration) external;
+function transferFrom(address from, address to, uint160 amount, address token) external;
 ```
 
 2. **Emergency Stop Button**
@@ -310,9 +329,9 @@ function invalidateNonces(address owner, uint48 deadline, NoncesToInvalidate cal
 3. **Flexible Timing**
 ```solidity
 // You can:
-transferOrExpiration = 1;         // Use tokens right now
-transferOrExpiration = 0;         // Permission never expires
-transferOrExpiration = timestamp; // Expires at a specific time
+modeOrExpiration = 0;         // Transfer tokens right now
+modeOrExpiration = 1;         // Decrease an allowance
+modeOrExpiration = timestamp; // Increase an allowance that expires at this time (any value above 3)
 ```
 
 ### The Magic Behind Connecting Chains

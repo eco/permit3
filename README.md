@@ -99,7 +99,7 @@ The protocol centers around the `AllowanceOrTransfer` structure:
 ```solidity
 struct AllowanceOrTransfer {
     uint48 modeOrExpiration;    // Operation mode/expiration
-    address token;              // Token address
+    bytes32 tokenKey;           // Token key: an ERC-20's address as bytes32
     address account;            // Approved spender/recipient
     uint160 amountDelta;        // Amount change/transfer amount
 }
@@ -116,18 +116,21 @@ struct Allowance {
 }
 ```
 
-- Timestamps order operations across chains
-- Most recent timestamp takes precedence in expiration updates
-- Prevents cross-chain race conditions
-- Critical for async allowance updates
+- Timestamp precedence applies to the `expiration` set by Increase operations: an Increase signed earlier cannot overwrite the expiration set by one signed later, even when the transactions run in the other order. With equal timestamps the later expiration wins
+- Amounts are not ordered by timestamp. Each Increase adds its `amountDelta` and each Decrease subtracts its own, regardless of timestamp order. The unlimited allowance (`type(uint160).max`) is the exception: an Increase by `type(uint160).max` makes the allowance unlimited, an unlimited allowance stays unlimited under any Increase, and only a Decrease by `type(uint160).max` changes it (to 0)
+- Lock and Unlock follow their own timestamp rules, and `approve()` and `lockdown()` set the stored timestamp to `block.timestamp`; see [Timestamp Management](./docs/concepts/allowance-system.md#timestamp-management)
+- Replay protection comes from the per-salt (non-sequential) nonce, not from timestamps: a signed permit runs at most once on each chain
 
 ### Account Locking
 
-Locked accounts have special restrictions:
-- Cannot increase/decrease allowances
-- Cannot execute transfers
-- Must submit unlock command with timestamp validation to disable
-- Provides emergency security control
+`lockdown()`, or a Lock operation in a permit, locks one (token, account) pair. While the pair is locked:
+- The account cannot spend the owner's tokens through its allowance (`transferFrom` and the NFT transfer functions), and the owner cannot approve it or change its allowance
+- Permit3 `TransferERC20` operations to the account revert, whether signed or sent by the owner
+- Only the owner's own call can unlock it: an Unlock operation in a call sent from the owner's account. A relayed signature cannot unlock it, whatever its timestamp
+
+What a lock does not do:
+- It does not block transfers to other recipients, including a `transferFrom` to the locked address by a different approved spender
+- It does not cancel signatures. A blocked signed permit keeps its nonce and can run again after the owner unlocks the pair, until its deadline. To cancel a signed permit, call `invalidateNonces` with its salt
 
 ## Integration
 
@@ -165,23 +168,23 @@ AllowanceOrTransfer[] memory permits = new AllowanceOrTransfer[](3);
 // 2. Increase Allowance
 permits[0] = AllowanceOrTransfer({
     modeOrExpiration: uint48(block.timestamp + 1 days),
-    token: USDC,
+    tokenKey: bytes32(uint256(uint160(USDC))), // an ERC-20's key: its address as bytes32
     account: DEX,
     amountDelta: 1000e6
 });
 
-// 3. Lock Account
+// 3. Lock a spender you no longer trust
 permits[1] = AllowanceOrTransfer({
     modeOrExpiration: 2,
-    token: USDC,
-    account: address(0),
+    tokenKey: bytes32(uint256(uint160(USDC))),
+    account: OLD_SPENDER, // the account to lock; the zero address reverts with ZeroAccount
     amountDelta: 0
 });
 
 // 4. Execute Transfer
 permits[2] = AllowanceOrTransfer({
     modeOrExpiration: 0,
-    token: USDC,
+    tokenKey: bytes32(uint256(uint160(USDC))),
     account: recipient,
     amountDelta: 500e6
 });
@@ -198,7 +201,7 @@ const ethPermits = {
     chainId: 1,
     permits: [{
         modeOrExpiration: futureTimestamp,
-        token: USDC_ETH,
+        tokenKey: ethers.utils.hexZeroPad(USDC_ETH, 32),
         account: DEX_ETH,
         amountDelta: 1000e6
     }]
@@ -208,7 +211,7 @@ const arbPermits = {
     chainId: 42161,
     permits: [{
         modeOrExpiration: 1, // Decrease mode
-        token: USDC_ARB,
+        tokenKey: ethers.utils.hexZeroPad(USDC_ARB, 32),
         account: DEX_ARB,
         amountDelta: 500e6
     }]

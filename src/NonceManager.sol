@@ -58,7 +58,8 @@ abstract contract NonceManager is INonceManager, EIP712 {
     ) EIP712(name, version) { }
 
     /**
-     * @dev Returns the domain separator for the current chain.
+     * @dev Returns the EIP-712 domain separator. It does not depend on block.chainid: the domain uses the constant
+     *      chainId 1 (CROSS_CHAIN_ID). A permit is bound to one chain by the chainId inside its signed data.
      */
     function DOMAIN_SEPARATOR() external view returns (bytes32) {
         return _domainSeparatorV4();
@@ -155,7 +156,11 @@ abstract contract NonceManager is INonceManager, EIP712 {
     function hashNoncesToInvalidate(
         NoncesToInvalidate memory invalidations
     ) public pure returns (bytes32) {
-        return keccak256(abi.encode(NONCES_TO_INVALIDATE_TYPEHASH, invalidations.chainId, invalidations.salts));
+        return keccak256(
+            abi.encode(
+                NONCES_TO_INVALIDATE_TYPEHASH, invalidations.chainId, keccak256(abi.encodePacked(invalidations.salts))
+            )
+        );
     }
 
     /**

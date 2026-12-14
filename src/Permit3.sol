@@ -20,9 +20,9 @@ import { NonceManager } from "./NonceManager.sol";
  */
 contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
     /**
-     * @dev EIP-712 typehash for bundled chain permits
-     * Includes nested SpendTransferPermit struct for structured token permissions
-     * Used in cross-chain signature verification
+     * @dev Type hash for one chain's permits, used by hashChainPermits to build a leaf of the signed merkle tree.
+     * The type string declares the nested AllowanceOrTransfer struct, but hashChainPermits hashes each element
+     * without its type hash, so the leaf is not EIP-712 hashStruct(ChainPermits). See hashChainPermits.
      */
     bytes32 public constant CHAIN_PERMITS_TYPEHASH = keccak256(
         "ChainPermits(uint64 chainId,AllowanceOrTransfer[] permits)AllowanceOrTransfer(uint48 modeOrExpiration,bytes32 tokenKey,address account,uint160 amountDelta)"
@@ -46,9 +46,14 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
     constructor() NonceManager("Permit3", "1") { }
 
     /**
-     * @dev Generate EIP-712 compatible hash for chain permits
+     * @dev Hash of one chain's permits: a leaf of the merkle tree whose root the owner signs
+     * @dev keccak256(abi.encode(CHAIN_PERMITS_TYPEHASH, chainId, keccak256(abi.encodePacked(h_0, ..., h_n-1))))
+     *      with h_i = keccak256(abi.encode(modeOrExpiration, tokenKey, account, amountDelta)). This is not
+     *      EIP-712 hashStruct(ChainPermits): EIP-712 would hash each element as hashStruct(AllowanceOrTransfer),
+     *      which starts with the element's type hash. A standard EIP-712 library gives a different leaf, so
+     *      off-chain code must call this function or reproduce this exact encoding.
      * @param chainPermits Chain-specific permit data
-     * @return bytes32 Combined hash of all permit parameters
+     * @return bytes32 Leaf hash of the chain's permits
      */
     function hashChainPermits(
         ChainPermits memory chainPermits
@@ -318,7 +323,7 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
      * @dev Core permit processing logic that executes multiple permit operations in a single transaction
      * @dev Internal function that handles both direct permits and signature-verified permits
      * @param owner Token owner authorizing the operations
-     * @param timestamp Block timestamp for validation and allowance updates
+     * @param timestamp Signed timestamp of the permit (block.timestamp for the owner's direct call)
      * @param chainPermits Bundle of permit operations to process on the current chain
      * @notice Handles multiple types of operations based on modeOrExpiration value:
      *         - 0: Immediate ERC20 transfer mode - transfers ERC20 tokens directly without approval
@@ -326,7 +331,8 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
      *         - 2: Lock allowance mode - sets allowance to locked state preventing usage
      *         - 3: Unlock allowance mode - removes lock from previously locked allowance
      *         - >3: Increase allowance mode - adds to allowance with expiration timestamp
-     * @notice Enforces timestamp-based locking and handles MAX_ALLOWANCE for infinite approvals
+     * @notice A locked (token, account) slot rejects every operation on it, and every TransferERC20 operation to
+     *         `account`, until the owner's own call unlocks it. Handles MAX_ALLOWANCE for infinite approvals
      */
     function _processChainPermits(
         address owner,
@@ -342,6 +348,15 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
                 require(uint256(p.tokenKey) >> 160 == 0, InvalidTokenKeyForTransfer());
 
                 address token = address(uint160(uint256(p.tokenKey)));
+
+                // Gate every TransferERC20 operation (signed, or sent directly by the owner) with the allowance
+                // lock (Cantina 3.1.2). The recipient (p.account) is the only counterparty the owner commits to,
+                // so lockdown(token, recipient) blocks transfers to that recipient: it writes the same
+                // owner -> tokenKey -> recipient slot read here. A transfer to any other recipient is not blocked.
+                if (allowances[owner][p.tokenKey][p.account].expiration == LOCKED_ALLOWANCE) {
+                    revert AllowanceLocked(owner, p.tokenKey, p.account);
+                }
+
                 _transferFrom(owner, p.account, p.amountDelta, token);
             } else {
                 _processAllowanceOperation(owner, timestamp, p);
@@ -352,7 +367,7 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
     /**
      * @dev Processes allowance-related operations for a single permit
      * @param owner Token owner authorizing the operation
-     * @param timestamp Current timestamp for validation
+     * @param timestamp Signed timestamp of the permit (block.timestamp for the owner's direct call)
      * @param p The permit operation to process
      */
     function _processAllowanceOperation(
@@ -369,10 +384,26 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
             revert ZeroAccount();
         }
 
+        // The timestamp is the time of signing, so a timestamp later than block.timestamp is never stored
+        // (Cantina 3.2.1). Increase (stores it) and Unlock revert; nothing is consumed, so the signature can be
+        // retried once block.timestamp reaches it. Unlock no longer compares the timestamp (only the owner's own
+        // call lifts a lock) and the owner's direct call always carries block.timestamp, so the Unlock revert can
+        // only delay a signed Unlock the owner submits itself; it is kept so this rule does not depend on the
+        // unlock rule. Lock stores block.timestamp instead, so an emergency Lock signed on a clock that runs ahead
+        // of the chain still lands. Decrease neither stores nor compares the timestamp. TransferERC20 does not
+        // reach this function.
+        if (block.timestamp < timestamp) {
+            if (p.modeOrExpiration == uint48(PermitType.Lock)) {
+                timestamp = uint48(block.timestamp);
+            } else if (p.modeOrExpiration != uint48(PermitType.Decrease)) {
+                revert InvalidTimestamp(timestamp, uint48(block.timestamp));
+            }
+        }
+
         Allowance memory allowed = allowances[owner][p.tokenKey][p.account];
 
         // Validate lock status before processing
-        _validateLockStatus(owner, p, allowed, p.modeOrExpiration, timestamp);
+        _validateLockStatus(owner, p, allowed, p.modeOrExpiration);
 
         // Process the operation based on its type
         if (p.modeOrExpiration == uint48(PermitType.Decrease)) {
@@ -402,28 +433,23 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
 
     /**
      * @dev Validates if an operation can proceed based on lock status
+     * @dev A locked allowance rejects every operation except an Unlock in a call sent by the owner itself
+     *      (msg.sender == owner). A relayed signature never lifts a lock, whatever its timestamp: the contract
+     *      cannot tell an Unlock signed after the lock from one the owner was tricked into signing before it
+     *      and dating ahead of it.
      * @param owner Token owner
      * @param p Permit operation being processed
      * @param allowed Current allowance state
      * @param operationType Type of operation being performed
-     * @param timestamp Current timestamp
      */
     function _validateLockStatus(
         address owner,
         AllowanceOrTransfer memory p,
         Allowance memory allowed,
-        uint48 operationType,
-        uint48 timestamp
-    ) private pure {
+        uint48 operationType
+    ) private view {
         if (allowed.expiration == LOCKED_ALLOWANCE) {
-            if (operationType == uint48(PermitType.Unlock)) {
-                // Only allow unlock if timestamp is newer than lock timestamp
-                if (timestamp <= allowed.timestamp) {
-                    // Decode address from tokenKey for error message
-                    revert AllowanceLocked(owner, p.tokenKey, p.account);
-                }
-            } else {
-                // For all other operations, reject if allowance is locked
+            if (operationType != uint48(PermitType.Unlock) || msg.sender != owner) {
                 revert AllowanceLocked(owner, p.tokenKey, p.account);
             }
         }
@@ -458,7 +484,9 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
     }
 
     /**
-     * @dev Unlocks a previously locked allowance
+     * @dev Unlocks a previously locked allowance. The expiration and the stored timestamp are both reset, so the
+     *      unlocked slot behaves like one that was never used: an Increase dated before the lock then sets its own
+     *      expiration instead of being ordered against the lock's timestamp.
      * @param allowed Allowance to unlock
      */
     function _unlockAllowance(
@@ -466,6 +494,7 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
     ) private pure {
         if (allowed.expiration == LOCKED_ALLOWANCE) {
             allowed.expiration = 0;
+            allowed.timestamp = 0;
         }
     }
 
@@ -479,7 +508,7 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
         Allowance memory allowed,
         AllowanceOrTransfer memory p,
         uint48 timestamp
-    ) private view {
+    ) private pure {
         // Handle amount increase if specified
         if (p.amountDelta > 0) {
             if (allowed.amount != MAX_ALLOWANCE) {
@@ -489,11 +518,6 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
                     allowed.amount += p.amountDelta;
                 }
             }
-        }
-
-        // Prevent setting timestamps in the future
-        if (block.timestamp < timestamp) {
-            revert InvalidTimestamp(timestamp, uint48(block.timestamp));
         }
 
         // Update expiration and timestamp based on precedence rules
