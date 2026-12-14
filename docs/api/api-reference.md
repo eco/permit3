@@ -606,29 +606,29 @@ permit3.permit(
 ### Cross-Chain Permit
 
 ```solidity
-// Create permits for each chain
+// Create permits for each chain (the permits field is a dynamic array: allocate it, then fill it)
+IPermit3.AllowanceOrTransfer[] memory ethOps = new IPermit3.AllowanceOrTransfer[](1);
+ethOps[0] = IPermit3.AllowanceOrTransfer({
+    modeOrExpiration: futureTimestamp,
+    tokenKey: bytes32(uint256(uint160(USDC_ETH))),
+    account: DEX_ETH,
+    amountDelta: 1000e6
+});
 IPermit3.ChainPermits memory ethPermits = IPermit3.ChainPermits({
     chainId: 1, // Ethereum
-    permits: [
-        IPermit3.AllowanceOrTransfer({
-            modeOrExpiration: futureTimestamp,
-            tokenKey: bytes32(uint256(uint160(USDC_ETH))),
-            account: DEX_ETH,
-            amountDelta: 1000e6
-        })
-    ]
+    permits: ethOps
 });
 
+IPermit3.AllowanceOrTransfer[] memory arbOps = new IPermit3.AllowanceOrTransfer[](1);
+arbOps[0] = IPermit3.AllowanceOrTransfer({
+    modeOrExpiration: 1, // Decrease mode
+    tokenKey: bytes32(uint256(uint160(USDC_ARB))),
+    account: DEX_ARB,
+    amountDelta: 500e6
+});
 IPermit3.ChainPermits memory arbPermits = IPermit3.ChainPermits({
     chainId: 42161, // Arbitrum
-    permits: [
-        IPermit3.AllowanceOrTransfer({
-            modeOrExpiration: 1, // Decrease mode
-            tokenKey: bytes32(uint256(uint160(USDC_ARB))),
-            account: DEX_ARB,
-            amountDelta: 500e6
-        })
-    ]
+    permits: arbOps
 });
 
 // Generate leaf hashes for each chain

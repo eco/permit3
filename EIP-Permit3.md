@@ -74,13 +74,11 @@ This enables both granular control and efficient bulk operations.
 To efficiently manage permissions for millions of potential token IDs, Permit3 uses deterministic encoding:
 
 ```solidity
-// Encode token + tokenId as unique address identifier
-address encodedId = address(uint160(uint256(
-    keccak256(abi.encodePacked(token, tokenId))
-)));
+// Encode token + tokenId as a unique 32-byte storage key (MultiTokenPermit._getTokenKey)
+bytes32 tokenKey = keccak256(abi.encodePacked(token, tokenId));
 ```
 
-This creates a unique "virtual address" for each token ID that reuses the existing allowance storage system.
+The full `bytes32` is the key: it is not truncated to an address. A collection-wide allowance uses the token address as bytes32 (`bytes32(uint256(uint160(token)))`) as its key. Both kinds of key reuse the existing allowance storage system.
 
 #### Multi-Token Batch Operations
 

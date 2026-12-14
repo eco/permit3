@@ -42,14 +42,13 @@ function permit(address owner, bytes32 salt, uint48 deadline, uint48 timestamp,
 **Direct Permit Usage:**
 ```solidity
 // Execute permit operations directly (msg.sender becomes token owner)
-AllowanceOrTransfer[] memory operations = [
-    AllowanceOrTransfer({
-        modeOrExpiration: 1735689600, // expiration timestamp
-        tokenKey: bytes32(uint256(uint160(USDC_ADDRESS))),
-        account: DEX_ADDRESS,
-        amountDelta: 1000e6 // 1000 USDC allowance
-    })
-];
+AllowanceOrTransfer[] memory operations = new AllowanceOrTransfer[](1);
+operations[0] = AllowanceOrTransfer({
+    modeOrExpiration: 1735689600, // expiration timestamp
+    tokenKey: bytes32(uint256(uint160(USDC_ADDRESS))),
+    account: DEX_ADDRESS,
+    amountDelta: 1000e6 // 1000 USDC allowance
+});
 
 permit3.permit(operations); // No signature needed, no chainId needed!
 ```

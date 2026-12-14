@@ -129,7 +129,7 @@ async function approveCollection(nftContract, spender) {
     await permit3.approve(
         nftContract,
         spender,
-        ethers.constants.MaxUint160,
+        ethers.BigNumber.from(2).pow(160).sub(1), // type(uint160).max
         expiration
     );
 }
