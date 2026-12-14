@@ -98,7 +98,11 @@ const chainPermits = {
 // Initialize Permit3 contract
 const permit3 = new ethers.Contract(
     PERMIT3_ADDRESS,
-    ["function hashChainPermits(tuple(uint64 chainId, tuple(uint48 modeOrExpiration, bytes32 tokenKey, address account, uint160 amountDelta)[] permits) chainPermits) external pure returns (bytes32)"],
+    [
+        "function hashChainPermits(tuple(uint64 chainId, tuple(uint48 modeOrExpiration, bytes32 tokenKey, address account, uint160 amountDelta)[] permits) chainPermits) external pure returns (bytes32)",
+        "function permit(address owner, bytes32 salt, uint48 deadline, uint48 timestamp, tuple(uint48 modeOrExpiration, bytes32 tokenKey, address account, uint160 amountDelta)[] permits, bytes signature)",
+        "function permitWitness(address owner, bytes32 salt, uint48 deadline, uint48 timestamp, tuple(uint48 modeOrExpiration, bytes32 tokenKey, address account, uint160 amountDelta)[] permits, bytes32 witness, string witnessTypeString, bytes signature)"
+    ],
     signer
 );
 
