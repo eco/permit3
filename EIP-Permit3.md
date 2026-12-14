@@ -201,7 +201,7 @@ The `modeOrExpiration` field defines five distinct operation types:
    - Removes a lock; on a pair that is not locked it changes nothing
    - Lifts a lock only in a call sent by the owner itself (`msg.sender == owner`). On a locked pair, a relayed Unlock reverts with `AllowanceLocked`, or with `InvalidTimestamp` while its signed timestamp is later than `block.timestamp`
    - A timestamp later than `block.timestamp` reverts with `InvalidTimestamp` before the lock is checked, also when the owner submits a signed Unlock itself
-   - Leaves the amount at zero and the stored timestamp unchanged
+   - Leaves the amount at zero and resets the stored timestamp to 0, so the pair behaves like one that was never used
 
 5. **Increase/Update** (`value > 3`)
    - Adds `amountDelta` to the allowance, whatever the timestamp

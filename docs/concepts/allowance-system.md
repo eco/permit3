@@ -112,8 +112,8 @@ Removes the lock from a (`token`, `account`) pair. Only the owner's own call can
 
 **Behavior:**
 - Removes the locked state by setting expiration to 0
-- Does not modify allowance amount or timestamp
-- A later Increase sets the allowance and expiration again. An Increase signed before the lock still runs after the unlock: it adds its amount and, being older than the stored lock timestamp, leaves the expiration at 0, which never expires
+- Does not modify the allowance amount; resets the stored timestamp to 0, so the pair behaves like one that was never used
+- A later Increase sets the allowance and expiration again. An Increase signed before the lock still runs after the unlock: it adds its amount and, since the stored timestamp is 0, sets its own signed expiration and timestamp
 - Changes nothing if the pair is not locked
 - Signed permits that the lock blocked can run again after the unlock; cancel them first with `invalidateNonces` if they must not
 
@@ -166,7 +166,7 @@ Even though the confirmations happen at different times, both operations carry t
 - **Increase**: the amount changes whatever the timestamp. The expiration and the stored timestamp change only if the operation timestamp is newer than the stored one; with an equal timestamp the later expiration wins. A timestamp later than `block.timestamp` reverts with `InvalidTimestamp`
 - **Decrease**: the amount changes whatever the timestamp. The expiration and the stored timestamp are left unchanged; a Decrease never reads the timestamp
 - **Lock**: stores its own timestamp, even one older than the stored timestamp. A timestamp later than `block.timestamp` is never stored: the Lock stores `block.timestamp` instead, so a Lock signed on a clock that runs ahead of the chain still lands. A Lock on an allowance that is already locked reverts with `AllowanceLocked`
-- **Unlock**: lifts a lock only in a call sent by the owner itself (`msg.sender == owner`); it does not compare its timestamp with the lock's, and a relayed signature never lifts a lock. It leaves the stored timestamp unchanged. A timestamp later than `block.timestamp` reverts with `InvalidTimestamp` before the lock is checked
+- **Unlock**: lifts a lock only in a call sent by the owner itself (`msg.sender == owner`); it does not compare its timestamp with the lock's, and a relayed signature never lifts a lock. It resets the stored timestamp to 0. A timestamp later than `block.timestamp` reverts with `InvalidTimestamp` before the lock is checked
 - **Direct calls**: `approve()` and `lockdown()` set the stored timestamp to `block.timestamp`; the owner's own `permit(AllowanceOrTransfer[])` call uses `block.timestamp` as the operation timestamp
 - **TransferERC20** operations do not read the timestamp
 
@@ -205,7 +205,7 @@ A locked (`token`, `account`) pair has these restrictions:
 
 - It does not block transfers to other recipients. A phished signature can send tokens to an address the owner does not know, and a different approved spender can still `transferFrom` to the locked address; a signature given before the lock can also create that other allowance
 - A lock on one NFT/ERC1155 token id (a per-tokenId key) does not stop a spender that holds a collection-wide allowance for the same collection from moving that id
-- It does not cancel signatures. A signed permit that the lock blocks keeps its nonce and can run again after the owner unlocks the pair, until its deadline. An Increase signed before the lock that runs after the unlock can leave the allowance with no expiration (expiration 0 never expires), so do not unlock after an incident until every salt you may have given away is invalidated
+- It does not cancel signatures. A signed permit that the lock blocks keeps its nonce and can run again after the owner unlocks the pair, until its deadline. An Increase signed before the lock that runs after the unlock adds its amount back, with its own signed expiration, so do not unlock after an incident until every salt you may have given away is invalidated
 - To cancel a signed permit, call `invalidateNonces` with its salt. That is the kill switch for a leaked or phished signature
 - "The owner's own call" means any call whose `msg.sender` is the owner. For a smart account that includes anything the account itself has pre-authorised (a queued multisig transaction, a pending UserOperation, a session key); the owner-only unlock protects against Permit3 signatures, not against those
 - An owner that can sign (ERC-1271) but cannot send its own call to Permit3 can lock a pair with a relayed Lock permit but can never unlock it

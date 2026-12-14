@@ -233,30 +233,100 @@ contract Permit3LockdownTest is TestBase {
         assertEq(token.balanceOf(recipient), 0);
     }
 
-    /// Documented limit: an Increase signed before the lock runs after the owner's unlock and never expires
-    function test_staleIncreaseAfterOwnerUnlockHasNoExpiration() public {
+    /// The lock at NOW + 10, then the owner's own Unlock: the slot is as good as never used
+    function _lockThenOwnerUnlock() internal {
+        vm.warp(NOW + 10);
+        _lockdown(spender); // lock timestamp NOW + 10, newer than the Increases signed earlier
+
+        vm.prank(owner);
+        permit3.permit(_single(_op(uint48(IPermit3.PermitType.Unlock), spender, 0)).permits);
+    }
+
+    /// Anyone relays an Increase of 100 signed at `ts`
+    function _relayIncrease(
+        uint48 expiration,
+        uint48 ts,
+        bytes32 salt
+    ) internal {
+        IPermit3.ChainPermits memory cp = _single(_op(expiration, spender, 100));
+        bytes memory sig = _signPermit(cp, DEADLINE, ts, salt);
+        permit3.permit(owner, salt, DEADLINE, ts, cp.permits, sig);
+    }
+
+    /// An Increase signed before the lock runs after the owner's unlock and gets its own signed expiration
+    function test_staleIncreaseAfterOwnerUnlockGetsItsSignedExpiration() public {
         uint48 signedExpiration = NOW + 1 hours;
         IPermit3.ChainPermits memory cp = _single(_op(signedExpiration, spender, 500));
         bytes memory sig = _signPermit(cp, DEADLINE, NOW, SALT); // signed at NOW, before the lock
 
-        vm.warp(NOW + 10);
-        _lockdown(spender); // lock timestamp NOW + 10, newer than the Increase
-
-        vm.prank(owner);
-        permit3.permit(_single(_op(uint48(IPermit3.PermitType.Unlock), spender, 0)).permits);
+        _lockThenOwnerUnlock();
 
         // Anyone relays the old Increase before its deadline
         permit3.permit(owner, SALT, DEADLINE, NOW, cp.permits, sig);
 
-        (uint160 amount, uint48 expiration,) = permit3.allowance(owner, address(token), spender);
+        (uint160 amount, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
         assertEq(amount, 500);
-        assertEq(expiration, 0, "the signed expiration was not applied");
+        assertEq(expiration, signedExpiration, "the signed expiration was applied");
+        assertEq(storedTs, NOW, "the signed timestamp, not the lock's NOW + 10");
 
-        // Long after the expiration the owner signed, the spender can still pull
-        vm.warp(uint256(signedExpiration) + 365 days);
+        // After the expiration the owner signed, the spender can no longer pull
+        vm.warp(uint256(signedExpiration) + 1);
         vm.prank(spender);
+        vm.expectRevert(abi.encodeWithSelector(IPermit.AllowanceExpired.selector, signedExpiration));
         permit3.transferFrom(owner, spender, 500, address(token));
-        assertEq(token.balanceOf(spender), 500);
+    }
+
+    /// After the unlock, a later Increase with a newer timestamp still replaces the stale one's expiration
+    function test_newerIncreaseAfterOwnerUnlockReplacesStaleExpiration() public {
+        _lockThenOwnerUnlock();
+
+        _relayIncrease(NOW + 1 hours, NOW, bytes32(uint256(1))); // dated before the lock
+        _relayIncrease(NOW + 3 hours, NOW + 5, bytes32(uint256(2))); // newer, but still before the lock's NOW + 10
+
+        (uint160 amount, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 200);
+        assertEq(expiration, NOW + 3 hours, "the newer Increase replaced the expiration");
+        assertEq(storedTs, NOW + 5);
+    }
+
+    /// After the unlock, an Increase with an equal timestamp follows the tie rule: the later expiration wins
+    function test_equalTimestampIncreaseAfterOwnerUnlockFollowsTieRule() public {
+        _lockThenOwnerUnlock();
+
+        _relayIncrease(NOW + 1 hours, NOW, bytes32(uint256(1)));
+
+        _relayIncrease(NOW + 30 minutes, NOW, bytes32(uint256(2))); // equal timestamp, earlier expiration
+        (, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(expiration, NOW + 1 hours, "an earlier expiration does not replace it");
+        assertEq(storedTs, NOW);
+
+        _relayIncrease(NOW + 2 hours, NOW, bytes32(uint256(3))); // equal timestamp, later expiration
+        (uint160 amount, uint48 expiration2, uint48 storedTs2) = permit3.allowance(owner, address(token), spender);
+        assertEq(amount, 300);
+        assertEq(expiration2, NOW + 2 hours, "the later expiration wins");
+        assertEq(storedTs2, NOW);
+    }
+
+    /// A relayed Unlock is still refused, however new, and an owner Unlock after it still leaves a clean slot
+    function test_relayedUnlockStillRefusedAndOwnerUnlockLeavesCleanSlot() public {
+        vm.warp(NOW + 10);
+        _lockdown(spender);
+        vm.warp(NOW + 11);
+
+        IPermit3.ChainPermits memory cp = _single(_op(uint48(IPermit3.PermitType.Unlock), spender, 0));
+        bytes memory sig = _signPermit(cp, DEADLINE, NOW + 11, SALT);
+        vm.expectRevert(_lockedError(spender));
+        permit3.permit(owner, SALT, DEADLINE, NOW + 11, cp.permits, sig);
+        _assertLocked(spender);
+
+        vm.prank(owner);
+        permit3.permit(_single(_op(uint48(IPermit3.PermitType.Unlock), spender, 0)).permits);
+
+        // The stale Increase signed at NOW gets its own expiration
+        _relayIncrease(NOW + 1 hours, NOW, bytes32(uint256(1)));
+        (, uint48 expiration, uint48 storedTs) = permit3.allowance(owner, address(token), spender);
+        assertEq(expiration, NOW + 1 hours);
+        assertEq(storedTs, NOW);
     }
 
     // ---- only the owner's own call lifts a lock ----

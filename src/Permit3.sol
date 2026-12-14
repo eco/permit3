@@ -479,7 +479,9 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
     }
 
     /**
-     * @dev Unlocks a previously locked allowance
+     * @dev Unlocks a previously locked allowance. The expiration and the stored timestamp are both reset, so the
+     *      unlocked slot behaves like one that was never used: an Increase dated before the lock then sets its own
+     *      expiration instead of being ordered against the lock's timestamp.
      * @param allowed Allowance to unlock
      */
     function _unlockAllowance(
@@ -487,6 +489,7 @@ contract Permit3 is IPermit3, MultiTokenPermit, NonceManager {
     ) private pure {
         if (allowed.expiration == LOCKED_ALLOWANCE) {
             allowed.expiration = 0;
+            allowed.timestamp = 0;
         }
     }
 

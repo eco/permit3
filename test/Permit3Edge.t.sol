@@ -878,8 +878,9 @@ contract Permit3EdgeTest is Test {
         (amount, expiration, ts) = permit3.allowance(owner, address(token), spender);
         assertEq(amount, 0); // Amount remains unchanged by unlock operation
         assertEq(expiration, 0); // No expiration (unlocked)
-        // Note: timestamp should remain from lock operation since unlock only changes expiration
-        assertEq(ts, lockTimestamp); // Timestamp remains from lock operation
+        // Unlock resets the stored timestamp too, so the slot behaves like one that was never used
+        assertEq(ts, 0);
+        assertTrue(lockTimestamp != 0, "the lock had stored a timestamp");
     }
 
     function test_attemptUnlockWithOlderTimestamp() public {
