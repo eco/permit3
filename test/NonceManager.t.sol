@@ -293,6 +293,15 @@ contract NonceManagerTest is TestBase {
             0x42a2844a4bdc1802e4245dd40d3ebddccc614d1305c4ec20f6bfb6b91172b9cc,
             "hashStruct(NoncesToInvalidate) with no salts"
         );
+
+        // A single salt, the common signed cancellation
+        invalidations.salts = new bytes32[](1);
+        invalidations.salts[0] = bytes32(uint256(0xAA));
+        assertEq(
+            permit3.hashNoncesToInvalidate(invalidations),
+            0x03eb57d622da90254472813570bc81c81d9d569055f2b3ca38a16b03be1c1b57,
+            "hashStruct(NoncesToInvalidate) with one salt"
+        );
     }
 
     /**
