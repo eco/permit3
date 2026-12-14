@@ -26,7 +26,7 @@ event Permit(
 **Use cases:**
 - Track allowance changes
 - Monitor spending permissions
-- Follow allowance changes per owner, token and spender. The event `timestamp` does not identify the Increase that set the current expiration: `Permit` has no mode field, and Decrease and Lock events carry a timestamp too. Read the transaction's operations, or the stored timestamp from `allowance()`, to know which Increase won
+- Follow allowance changes per owner, token and spender. The event `timestamp` does not identify the Increase that set the current expiration: `Permit` has no mode field, and Decrease and Lock events carry a timestamp too. `allowance()` gives the current expiration and stored timestamp, not the operation that produced them. To attribute the expiration to a specific Increase, decode the transactions' operations and replay them in order
 
 ### Approval
 
@@ -188,6 +188,6 @@ Permit3 events are designed to be easily indexed by subgraphs and monitoring ser
 - Index events by `owner` to track all operations for a specific user
 - Index by `token` to monitor activity for specific tokens
 - Index by `salt` to identify cross-chain operations
-- Do not use the event `timestamp` alone to tell which Increase set the current expiration, or to order amount changes. Read the transaction's operations, or the stored timestamp from `allowance()`, to know which Increase won
+- Do not use the event `timestamp` alone to tell which Increase set the current expiration, or to order amount changes. `allowance()` gives the current expiration and stored timestamp, not the operation that produced them. To attribute the expiration to a specific Increase, decode the transactions' operations and replay them in order
 
 This enables comprehensive analytics and monitoring of cross-chain token permissions.
