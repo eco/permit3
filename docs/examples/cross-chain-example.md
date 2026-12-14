@@ -172,8 +172,8 @@ Final step is to submit the proof to each chain:
 ### Ethereum Implementation
 
 ```javascript
-// On Ethereum
-const ethereumPermit3 = IPermit3.connect(PERMIT3_ADDRESS, ethereumProvider);
+// On Ethereum. Sending a transaction needs a signer, so connect one to this chain's provider
+const ethereumPermit3 = IPermit3.connect(PERMIT3_ADDRESS, signer.connect(ethereumProvider));
 
 // In ethers v5 (and TypeChain) the overloaded permit is selected by its signature key
 const ethereumTx = await ethereumPermit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
@@ -194,7 +194,7 @@ console.log("Ethereum transaction confirmed:", ethereumTx.hash);
 
 ```javascript
 // On Arbitrum
-const arbitrumPermit3 = IPermit3.connect(PERMIT3_ADDRESS, arbitrumProvider);
+const arbitrumPermit3 = IPermit3.connect(PERMIT3_ADDRESS, signer.connect(arbitrumProvider));
 
 const arbitrumTx = await arbitrumPermit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
     ownerAddress,
@@ -214,7 +214,7 @@ console.log("Arbitrum transaction confirmed:", arbitrumTx.hash);
 
 ```javascript
 // On Optimism
-const optimismPermit3 = IPermit3.connect(PERMIT3_ADDRESS, optimismProvider);
+const optimismPermit3 = IPermit3.connect(PERMIT3_ADDRESS, signer.connect(optimismProvider));
 
 const optimismTx = await optimismPermit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
     ownerAddress,

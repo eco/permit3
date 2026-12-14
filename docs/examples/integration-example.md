@@ -324,8 +324,8 @@ class CrossChainCoordinator {
         };
     }
     
-    // Execute permit on a specific chain
-    async executeOnChain(chainName, permitData) {
+    // Execute permit on a specific chain. signer: any ethers v5 Wallet; it pays for the transaction (anyone can submit a signed permit)
+    async executeOnChain(chainName, permitData, signer) {
         if (!this.chains[chainName]) {
             throw new Error(`Chain ${chainName} not configured`);
         }
@@ -337,8 +337,8 @@ class CrossChainCoordinator {
             throw new Error(`No proof found for chain ${chainName}`);
         }
         
-        // Get the contract for this chain
-        const permit3 = this.permit3Contracts[chainName];
+        // Get the contract for this chain, connected to a signer on this chain's provider: sending a transaction needs one
+        const permit3 = this.permit3Contracts[chainName].connect(signer.connect(this.providers[chainName]));
         
         // Execute the unbalanced permit: the overload that takes a ChainPermits and a Merkle proof,
         // selected by its signature key (ethers v5 has no bare permit on a Contract built from the full ABI)
@@ -411,7 +411,7 @@ async function exampleCrossChainPermit() {
     // Execute on each chain
     for (const chainName of crossChainPermit.chains) {
         console.log(`Executing on ${chainName}...`);
-        const tx = await coordinator.executeOnChain(chainName, crossChainPermit);
+        const tx = await coordinator.executeOnChain(chainName, crossChainPermit, wallet);
         console.log(`Transaction hash: ${tx.hash}`);
     }
 }

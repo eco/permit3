@@ -238,9 +238,10 @@ class CrossChainPermitHelper {
     
     /**
      * Execute permit on a specific chain
+     * @param {Object} signer - an ethers v5 Wallet that submits and pays for the transaction (sending needs a signer)
      */
-    async executeOnChain(chain, permitData) {
-        const contract = this.contracts[chain];
+    async executeOnChain(chain, permitData, signer) {
+        const contract = this.contracts[chain].connect(signer.connect(this.providers[chain]));
         const { permits, proof } = permitData.proofs[chain];
         
         // ethers v5: select the overload that takes a ChainPermits and a Merkle proof by its signature key
@@ -258,9 +259,9 @@ class CrossChainPermitHelper {
     /**
      * Execute on all chains in parallel
      */
-    async executeOnAllChains(permitData) {
+    async executeOnAllChains(permitData, signer) {
         const executions = permitData.chains.map(chain => 
-            this.executeOnChain(chain, permitData)
+            this.executeOnChain(chain, permitData, signer)
                 .then(tx => ({ chain, tx, status: 'success' }))
                 .catch(error => ({ chain, error, status: 'failed' }))
         );

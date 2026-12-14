@@ -277,8 +277,8 @@ const ethereumProof = {
     proof: merkleTree.getProof(ethHash).map(p => '0x' + p.data.toString('hex'))
 };
 
-// Execute on Ethereum. ethereumPermit3 and arbitrumPermit3 are Permit3 Contracts built from the full ABI (the ABI above lists
-// only the signed single-chain permit), so in ethers v5 the proof overload is selected by its signature key
+// Execute on Ethereum. ethereumPermit3 and arbitrumPermit3 are Permit3 Contracts on each chain, built from the full ABI and connected
+// to a signer (the ABI above lists only the signed single-chain permit), so in ethers v5 the proof overload is selected by its signature key
 const PERMIT_WITH_PROOF = "permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)";
 const ethTx = await ethereumPermit3[PERMIT_WITH_PROOF](
     wallet.address,
