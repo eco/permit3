@@ -202,7 +202,9 @@ The contract includes specific error types:
 - `ZeroAddress()`: A token address passed to `approve()` is zero
 - `ZeroPermit3()`: The constructor was given the zero address
 
-A failing token approval reverts with the token's own error.
+A failing token approval reverts as follows:
+- **ERC20**: the approver uses OpenZeppelin's `SafeERC20.forceApprove`. It first tries `approve(PERMIT3, type(uint256).max)` and ignores a failure. On failure it retries with `approve(PERMIT3, 0)` and then `approve(PERMIT3, type(uint256).max)`. If a retried call itself reverts, the revert data is the token's own. If a retried call returns `false` (or any value other than `true`), or the token returns no data and the address has no code, it reverts with `SafeERC20FailedOperation(address token)`.
+- **ERC721 and ERC1155**: the approver makes a plain `setApprovalForAll(PERMIT3, true)` call. A revert in the collection bubbles up with the collection's own revert data. An address with no code reverts with empty revert data.
 
 ### Permit3 Errors (when calling Permit3's `permit(AllowanceOrTransfer[])` directly)
 - `AllowanceLocked(owner, tokenKey, spender)`: the (token, spender) pair is locked, or a transfer goes to a locked recipient
