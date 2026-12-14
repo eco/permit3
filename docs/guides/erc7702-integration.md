@@ -11,10 +11,14 @@ This integration provides a seamless user experience by leveraging Account Abstr
 <a id="how-erc-7702-works"></a>
 ##  How ERC-7702 Works
 
-ERC-7702 allows EOAs to temporarily set code for a single transaction by:
-1. **Authorization List**: Including an authorization list in the transaction
-2. **Temporary Smart Contract**: The EOA temporarily behaves like a smart contract
-3. **Delegatecall Execution**: The EOA can then delegatecall to approved contract logic
+ERC-7702 lets an EOA delegate to contract code:
+1. **Authorization List**: A set-code transaction (type `0x04`) carries a list of signed authorizations, each `[chain_id, address, nonce, y_parity, r, s]`
+2. **Delegation Indicator**: For each valid authorization, the EOA's code is set to `0xef0100 || address`, so the EOA runs the code at `address`
+3. **Persistence**: The delegation stays in place after the transaction, until a later authorization replaces it (an authorization to the zero address clears it)
+
+An authorization is signed over `keccak256(0x05 || rlp([chain_id, address, nonce]))`. It is not EIP-712 typed data. `nonce` is the authorizing account's nonce, plus 1 if that account also sends the transaction. See [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702).
+
+**Library support:** ethers v5 cannot serialize transaction type `0x04`, so it cannot send the set-code transaction. Use a client that supports EIP-7702 for that transaction (viem 2.24.0 or later, or ethers v6 6.14.0 or later). The Permit3 calls in this guide are ordinary transactions, and their encodings below work with ethers v5. See the [ERC-7702 example](../examples/erc7702-example.md#authorization-and-transaction-type) for working code.
 
 <a id="usage-pattern"></a>
 ##  Usage Pattern
@@ -132,7 +136,7 @@ data: permit3.interface.encodeFunctionData("permit((uint48,bytes32,address,uint1
 1. **Infinite Approvals**: The `approve()` function always sets infinite allowances
 2. **No Access Control**: `approve()` is publicly callable (there is no caller check; security comes from ERC-7702 authorization)
 3. **Atomic Operations**: All operations succeed or the entire transaction reverts
-4. **Single Use**: Each ERC-7702 authorization is for one transaction only
+4. **Persistent Delegation**: An authorization is not single-use. The delegation stays in place until a later authorization replaces or clears it, and anyone can call `approve()` on the delegated account in the meantime
 5. **Direct Authority**: Permit3's `permit(AllowanceOrTransfer[])` uses the caller as token owner - no signature verification needed
 
 <a id="example-transaction-structure"></a>
@@ -141,7 +145,7 @@ data: permit3.interface.encodeFunctionData("permit((uint48,bytes32,address,uint1
 ### Basic Approval Transaction
 ```javascript
 {
-  type: 0x04, // ERC-7702 transaction type
+  type: 0x04, // ERC-7702 set-code transaction type (not supported by ethers v5)
   authorization_list: [
     {
       chain_id: 1,

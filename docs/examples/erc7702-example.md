@@ -35,6 +35,44 @@ contract ExampleSetup {
 }
 ```
 
+<a id="authorization-and-transaction-type"></a>
+## EIP-7702 Authorization and Transaction Type
+
+The Permit3 calls in this example use ethers v5. Two EIP-7702 steps cannot be done with ethers v5, and the snippets below mark them:
+
+- **The authorization.** An authorization is the tuple `[chain_id, address, nonce, y_parity, r, s]`. Its signature is over the 32-byte digest `keccak256(0x05 || rlp([chain_id, address, nonce]))` (`0x05` is EIP-7702's `MAGIC` byte). It is not EIP-712 typed data. `address` is the approver. `chain_id` is the chain, or `0` for any chain. `nonce` is the authorizing account's nonce, and it must be the account nonce plus 1 when that account also sends the transaction (the sender's nonce is incremented before the authorization list is processed).
+- **The transaction.** An authorization travels in a set-code transaction, type `0x04`, in its `authorization_list`. ethers v5 cannot serialize transaction type 4, so `wallet.sendTransaction` under ethers v5 cannot send one. Use a client that supports EIP-7702 for that one transaction: viem 2.24.0 or later, or ethers v6 6.14.0 or later.
+
+The delegation persists after the transaction: the EOA keeps pointing at the approver until a later authorization replaces it (a later authorization to the zero address clears it). It is not scoped to one transaction. The permit transaction in this example is an ordinary transaction, so ethers v5 can send it.
+
+A concrete approval transaction with viem (2.24.0 or later), signing and sending as the same local account:
+
+```javascript
+import { createWalletClient, encodeFunctionData, http, parseAbi } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { mainnet } from 'viem/chains';
+
+const eoa = privateKeyToAccount(PRIVATE_KEY); // viem signs authorizations for local accounts
+const walletClient = createWalletClient({ account: eoa, chain: mainnet, transport: http(RPC_URL) });
+const APPROVER_ABI = parseAbi(['function approve(address[] erc20Tokens, address[] erc721Tokens, address[] erc1155Tokens)']);
+
+async function approveWithERC7702(tokens) {
+    // The EOA also sends the transaction, so the authorization is signed over nonce + 1
+    const authorization = await walletClient.signAuthorization({
+        contractAddress: ERC7702_APPROVER_ADDRESS,
+        executor: 'self'
+    });
+
+    return walletClient.sendTransaction({
+        authorizationList: [authorization],
+        to: eoa.address,
+        data: encodeFunctionData({ abi: APPROVER_ABI, functionName: 'approve', args: [tokens, [], []] })
+    });
+}
+```
+
+In the snippets below, `sendSetCodeTransaction(tx)` stands for sending a type-4 transaction with such a client.
+
 <a id="basic-usage"></a>
 ## Basic Usage
 
@@ -46,20 +84,20 @@ const tokens = [
     "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // USDC
 ];
 
-// 2. Create ERC-7702 authorization
+// 2. Create ERC-7702 authorization, signed over keccak256(0x05 || rlp([chainId, address, nonce])), not EIP-712
 const authorization = {
     chainId: 1,
     address: ERC7702_APPROVER_ADDRESS,
-    nonce: 0,
-    // Signature components from user
+    nonce: userNonce + 1, // the EOA's nonce, plus 1 because the EOA sends the transaction itself
+    // Signature components from the authorizing account
     yParity: signature.yParity,
     r: signature.r,
     s: signature.s
 };
 
-// 3. Create transaction
+// 3. Create the set-code transaction
 const transaction = {
-    type: 0x04, // ERC-7702 transaction type
+    type: 0x04, // ERC-7702 transaction type (not supported by ethers v5)
     authorizationList: [authorization],
     to: userAddress, // User's own address
     // approve(erc20Tokens, erc721Tokens, erc1155Tokens): ERC20 tokens only here
@@ -68,8 +106,8 @@ const transaction = {
     // ... other fields
 };
 
-// 4. Submit transaction
-const txHash = await wallet.sendTransaction(transaction);
+// 4. Submit with a client that supports transaction type 0x04 (see above); ethers v5 cannot send it
+const txHash = await sendSetCodeTransaction(transaction);
 ```
 
 ### Multiple Token Approval + Permit Execution
@@ -91,7 +129,7 @@ const permits = [
     }
 ];
 
-// Transaction 1: ERC-7702 transaction that approves the tokens (ERC20 tokens only here)
+// Transaction 1: ERC-7702 (type 0x04) transaction that approves the tokens (ERC20 tokens only here)
 const approveTransaction = {
     type: 0x04,
     authorizationList: [authorization],
@@ -108,8 +146,8 @@ const permitTransaction = {
     gasLimit: 50000 + (permits.length * 25000),
 };
 
-await wallet.sendTransaction(approveTransaction);
-await wallet.sendTransaction(permitTransaction);
+await sendSetCodeTransaction(approveTransaction); // needs an EIP-7702 capable client
+await wallet.sendTransaction(permitTransaction); // ordinary transaction: ethers v5 is fine
 ```
 
 <a id="advanced-integration"></a>
@@ -127,8 +165,8 @@ class ERC7702PermitManager {
     async batchApproveAndPermit(userAddress, tokens, permits) {
         // Two transactions, no signatures needed: an ERC-7702 approval, then the permit call to Permit3
         const { approveTx, permitTx } = await this.createCombinedTransactions(userAddress, tokens, permits);
-        const approveReceipt = await userAddress.sendTransaction(approveTx);
-        const permitReceipt = await userAddress.sendTransaction(permitTx);
+        const approveReceipt = await sendSetCodeTransaction(approveTx); // type 0x04: needs an EIP-7702 capable client
+        const permitReceipt = await userAddress.sendTransaction(permitTx); // ordinary transaction
         
         return { approveReceipt, permitReceipt };
     }
@@ -136,7 +174,7 @@ class ERC7702PermitManager {
     async approveOnly(userAddress, tokens) {
         // ERC-7702 transaction: just approve tokens
         const approvalTx = await this.createApprovalTransaction(userAddress, tokens);
-        const receipt = await userAddress.sendTransaction(approvalTx);
+        const receipt = await sendSetCodeTransaction(approvalTx); // type 0x04: needs an EIP-7702 capable client
         
         return { receipt };
     }
@@ -179,29 +217,21 @@ class ERC7702PermitManager {
     }
     
     async signAuthorization(userAddress) {
-        // Implementation depends on wallet integration
-        // This would typically involve user signing the authorization
-        const domain = {
-            name: "ERC7702",
-            version: "1",
-            chainId: await provider.getNetwork().then(n => n.chainId)
-        };
+        // An EIP-7702 authorization is signed over keccak256(0x05 || rlp([chainId, address, nonce])).
+        // It is not EIP-712 typed data. Integers are RLP-encoded without leading zeros (zero is the empty string).
+        const rlpInt = (n) => ethers.utils.hexlify(ethers.utils.stripZeros(ethers.BigNumber.from(n).toHexString()));
+        const chainId = (await provider.getNetwork()).chainId;
+        // + 1 because the account also sends the transaction: its nonce is incremented before authorizations are processed
+        const nonce = (await provider.getTransactionCount(userAddress)) + 1;
         
-        const types = {
-            Authorization: [
-                { name: "chainId", type: "uint256" },
-                { name: "address", type: "address" },
-                { name: "nonce", type: "uint256" }
-            ]
-        };
+        const digest = ethers.utils.keccak256(ethers.utils.hexConcat([
+            '0x05',
+            ethers.utils.RLP.encode([rlpInt(chainId), this.approver.address, rlpInt(nonce)])
+        ]));
         
-        const value = {
-            chainId: domain.chainId,
-            address: this.approver.address,
-            nonce: 0
-        };
-        
-        return await userAddress._signTypedData(domain, types, value);
+        // Signing a raw digest needs the private key (a local key). Browser wallets do not sign raw digests.
+        const { r, s, recoveryParam } = new ethers.utils.SigningKey(PRIVATE_KEY).signDigest(digest);
+        return { chainId, address: this.approver.address, nonce, yParity: recoveryParam, r, s };
     }
 }
 ```
@@ -212,6 +242,10 @@ class ERC7702PermitManager {
 import { useState, useCallback } from 'react';
 import { useAccount, useWalletClient } from 'wagmi';
 
+// Pseudocode: browser wallets decide whether and how to sign EIP-7702 authorizations, and EIP-7702 says an
+// application must not expect to be able to request one. `signAuthorization` below stands for the wallet's own
+// authorization flow (a signature over keccak256(0x05 || rlp([chainId, address, nonce])), not EIP-712), and the
+// transaction must be sent by a client that supports type 0x04.
 export function useERC7702Approval() {
     const { address } = useAccount();
     const { data: walletClient } = useWalletClient();
@@ -227,8 +261,7 @@ export function useERC7702Approval() {
             const authorization = await signAuthorization(address, walletClient);
             
             const transaction = {
-                type: '0x04',
-                authorizationList: [authorization],
+                authorizationList: [authorization], // set-code (type 0x04) transaction
                 to: address,
                 data: encodeFunctionData({
                     abi: APPROVER_ABI,
