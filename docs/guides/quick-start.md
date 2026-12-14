@@ -376,7 +376,7 @@ const permitData = {
 
 ### Unlocking an Account
 
-Only the owner's own call can unlock. Send the Unlock from the owner's account with `permit3.permit([permitData])`. A signed Unlock submitted by anyone else cannot lift the lock: it reverts with `AllowanceLocked`, or with `InvalidTimestamp` while its signed timestamp is later than `block.timestamp`.
+Only the owner's own call can unlock. Send the Unlock from the owner's account with `permit3["permit((uint48,bytes32,address,uint160)[])"]([permitData])`. In ethers v5 a Contract built from the full Permit3 ABI exposes the overloaded `permit` only by its signature, so a bare `permit3.permit(...)` is `undefined`. A signed Unlock submitted by anyone else cannot lift the lock: it reverts with `AllowanceLocked`, or with `InvalidTimestamp` while its signed timestamp is later than `block.timestamp`.
 
 ```javascript
 const permitData = {
