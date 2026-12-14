@@ -660,7 +660,7 @@ async function setupMultiSigPermit() {
         }
     }
     
-    // Execute the multi-sig permit
+    // Execute the multi-sig permit; wallet1 is an ethers v5 Wallet (a local key), which pays for the transaction
     const execution = await manager.executeMultiSigPermit(proposal.operationId, wallet1);
     console.log("Multi-sig permit executed:", execution.txHash);
 }

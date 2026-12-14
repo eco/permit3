@@ -72,6 +72,10 @@ const merkleRoot = '0x' + merkleTree.getRoot().toString('hex');
 ## Step 3: Create and Sign the Permit
 
 ```javascript
+// The owner's ethers v5 Wallet (a local key; ownerAddress is its address). Step 5 connects it to each chain's provider,
+// which a browser JsonRpcSigner does not allow ("cannot alter JSON-RPC Signer connection")
+const signer = new ethers.Wallet(process.env.PRIVATE_KEY);
+
 // Create salt, deadline, and timestamp
 const salt = ethers.utils.randomBytes(32);
 const deadline = Math.floor(Date.now() / 1000) + 3600; // 1 hour from now
