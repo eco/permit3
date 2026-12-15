@@ -147,6 +147,9 @@ for (const chain of orderedChains) {
 ### Step 6: Execute on Each Chain
 
 ```javascript
+// In ethers v5 the overloaded permit is selected by its signature key (the overload with a ChainPermits and a proof)
+const PERMIT_WITH_PROOF = "permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)";
+
 // Execute on Ethereum
 const permit3Ethereum = new ethers.Contract(
     PERMIT3_ADDRESS.ethereum,
@@ -154,7 +157,7 @@ const permit3Ethereum = new ethers.Contract(
     signerEthereum
 );
 
-await permit3Ethereum.permit(
+await permit3Ethereum[PERMIT_WITH_PROOF](
     owner,
     salt,
     deadline,
@@ -171,7 +174,7 @@ const permit3Arbitrum = new ethers.Contract(
     signerArbitrum
 );
 
-await permit3Arbitrum.permit(
+await permit3Arbitrum[PERMIT_WITH_PROOF](
     owner,
     salt,
     deadline,
@@ -565,7 +568,8 @@ async function executeCrossChainPermits() {
         
         console.log(`Executing on ${chain}...`);
         
-        const tx = await permit3.permit(
+        // ethers v5: select the proof overload by its signature key
+        const tx = await permit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
             owner,
             salt,
             deadline,
