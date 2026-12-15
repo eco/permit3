@@ -160,7 +160,8 @@ async function emergencyLockdownAllChains() {
             
             console.log(`🔒 Locking down ${chain}...`);
             
-            const tx = await permit3.permit(
+            // ethers v5: select the proof overload by its signature key
+            const tx = await permit3["permit(address,bytes32,uint48,uint48,(uint64,(uint48,bytes32,address,uint160)[]),bytes32[],bytes)"](
                 wallets[chain].address,
                 salt,
                 deadline,
@@ -576,8 +577,8 @@ class MultiSigPermitManager {
         };
     }
     
-    // Execute the multi-sig permit
-    async executeMultiSigPermit(operationId) {
+    // Execute the multi-sig permit. executor: an ethers v5 Wallet that submits the transaction and pays for it
+    async executeMultiSigPermit(operationId, executor) {
         const operation = this.pendingOperations.get(operationId);
         if (!operation) {
             throw new Error("Operation not found");
@@ -597,8 +598,9 @@ class MultiSigPermitManager {
         
         const signatureRequest = await this.createSignatureRequest(operation);
         
-        // Execute the permit
-        const tx = await this.permit3.permit(
+        // Execute the permit. Sending a transaction needs a signer: connect the executor to this provider.
+        // ethers v5: select the signed single-chain overload by its signature key
+        const tx = await this.permit3.connect(executor.connect(this.provider))["permit(address,bytes32,uint48,uint48,(uint48,bytes32,address,uint160)[],bytes)"](
             primaryOwner,
             signatureRequest.value.salt,
             signatureRequest.value.deadline,
@@ -658,8 +660,8 @@ async function setupMultiSigPermit() {
         }
     }
     
-    // Execute the multi-sig permit
-    const execution = await manager.executeMultiSigPermit(proposal.operationId);
+    // Execute the multi-sig permit; wallet1 is an ethers v5 Wallet (a local key), which pays for the transaction
+    const execution = await manager.executeMultiSigPermit(proposal.operationId, wallet1);
     console.log("Multi-sig permit executed:", execution.txHash);
 }
 ```
