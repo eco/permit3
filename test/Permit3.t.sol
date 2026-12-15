@@ -390,7 +390,9 @@ contract Permit3Test is TestBase {
         IPermit3.ChainPermits memory chainPermits = _createBasicTransferPermit();
         uint48 deadline = NOW + 1 hours;
         bytes memory signature = _signPermit(chainPermits, deadline, NOW, SALT);
-        uint256 originalChainId = block.chainid;
+        // Read from the signed leaf, not block.chainid: via-IR (forge coverage --ir-minimum) may re-read
+        // block.chainid after vm.chainId, which would restore the forked id instead of the original
+        uint256 originalChainId = chainPermits.chainId;
 
         // Same contract, same storage, same domain separator, new chain id: the leaf differs, the signature fails
         bytes32 separator = permit3.DOMAIN_SEPARATOR();
